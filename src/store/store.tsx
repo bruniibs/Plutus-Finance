@@ -11,11 +11,13 @@ import { ValidationError } from "./actions";
  * Fica isolada aqui de propósito — trocar por uma API/banco no futuro
  * significa reescrever só este arquivo, não as telas nem as regras.
  */
-const KEY = "lumi:state:v1";
+const KEY = "plutus:state:v1";
+const OLD_KEYS = ["lumi:state:v1"]; // nome antigo do app: os dados são trazidos na primeira abertura
 
 function load(): AppState | null {
   try {
-    const raw = localStorage.getItem(KEY);
+    let raw = localStorage.getItem(KEY);
+    for (const k of OLD_KEYS) if (!raw) raw = localStorage.getItem(k);
     if (!raw) return null;
     return migrate(JSON.parse(raw));
   } catch {
@@ -35,7 +37,7 @@ function save(s: AppState) {
 export function migrate(raw: unknown): AppState {
   const s = raw as Partial<AppState>;
   if (!s || !Array.isArray(s.accounts) || !Array.isArray(s.transactions) || !Array.isArray(s.categories))
-    throw new Error("Arquivo não parece um backup do Lumi.");
+    throw new Error("Arquivo não parece um backup do Plutus.");
   const defaults = defaultSettings();
   const widgets = s.settings?.widgets ?? defaults.widgets;
   for (const w of defaults.widgets) if (!widgets.some((x) => x.id === w.id)) widgets.push(w);

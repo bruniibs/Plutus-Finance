@@ -39,13 +39,13 @@ const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
 ];
 function Logo() {
   return (
-    <span className="logo" aria-label="Lumi">
+    <span className="logo" aria-label="Plutus">
       <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
         <rect x="2" y="2" width="28" height="28" rx="9" fill="var(--accent)" />
         <path d="M9 21.5c3.2-1.6 5.2-4.6 6-9.5.8 4.9 2.8 7.9 7 9.5" fill="none" stroke="var(--on-accent)" strokeWidth="2.4" strokeLinecap="round" />
         <circle cx="15" cy="9" r="1.9" fill="var(--on-accent)" />
       </svg>
-      <b>lumi</b>
+      <b>plutus</b>
     </span>
   );
 }

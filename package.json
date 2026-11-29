@@ -1,8 +1,8 @@
 {
-  "name": "lumi-finance",
+  "name": "plutus-finance",
   "version": "0.7.0",
   "private": true,
-  "description": "Lumi — gerenciador financeiro pessoal (React + TypeScript)",
+  "description": "Plutus — gerenciador financeiro pessoal (React + TypeScript)",
   "type": "module",
   "scripts": {
     "dev": "node build.mjs --serve",

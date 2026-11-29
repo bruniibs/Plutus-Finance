@@ -247,7 +247,7 @@ export function Goals() {
       </header>
 
       {state.goals.length === 0 ? (
-        <Panel><Empty icon={<LuTarget size={28} />} title="Nenhuma meta ainda" text="Reserva de emergência, viagem, computador novo… Defina quanto quer juntar e até quando — o Lumi mostra quanto guardar por mês e se você está no ritmo." action={<Button variant="primary" onClick={() => setForm(blank())}>Criar a primeira meta</Button>} /></Panel>
+        <Panel><Empty icon={<LuTarget size={28} />} title="Nenhuma meta ainda" text="Reserva de emergência, viagem, computador novo… Defina quanto quer juntar e até quando — o Plutus mostra quanto guardar por mês e se você está no ritmo." action={<Button variant="primary" onClick={() => setForm(blank())}>Criar a primeira meta</Button>} /></Panel>
       ) : (
         <>
           <div className="kpis k4">

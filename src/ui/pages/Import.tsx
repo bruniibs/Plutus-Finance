@@ -131,8 +131,8 @@ export function Import() {
 
   if (done) {
     const accId = done.target.kind === "account" ? done.target.accountId : null;
-    const lumiOnDate = accId && done.balance ? A.balanceOn(state, accId, done.balance.date) : null;
-    const diff = done.balance && lumiOnDate != null ? done.balance.value - lumiOnDate : 0;
+    const appOnDate = accId && done.balance ? A.balanceOn(state, accId, done.balance.date) : null;
+    const diff = done.balance && appOnDate != null ? done.balance.value - appOnDate : 0;
     return (
       <div className="page">
         <header className="page-h"><div><p className="eyebrow">Importar extrato</p><h1>Pronto</h1></div></header>
@@ -143,7 +143,7 @@ export function Import() {
             <p className="hint">Se algo saiu errado, use “Desfazer” no aviso de baixo ou exclua pela lista de lançamentos.</p>
             {done.balance && accId && (
               <div className={`imp-bal ${diff ? "warn" : "ok"}`}>
-                <p>Saldo segundo o banco em {formatDate(done.balance.date)}: <b>{formatBRL(done.balance.value)}</b> · no Lumi: <b>{formatBRL(lumiOnDate!)}</b></p>
+                <p>Saldo segundo o banco em {formatDate(done.balance.date)}: <b>{formatBRL(done.balance.value)}</b> · no Plutus: <b>{formatBRL(appOnDate!)}</b></p>
                 {diff !== 0 ? (
                   <>
                     <p className="hint">A diferença de {formatBRL(Math.abs(diff))} costuma ser o saldo inicial da conta, que ainda não bate com o banco.</p>

@@ -93,7 +93,7 @@ export function Settings() {
           <div className="stackf">
             <p className="hint">Os dados ficam salvos neste navegador, neste aparelho. Faça backup de vez em quando — é o arquivo que restaura tudo.</p>
             <div className="btn-row">
-              <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`lumi-backup-${todayISO()}.json`, backup(), "application/json")}>Baixar backup</Button>
+              <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`plutus-backup-${todayISO()}.json`, backup(), "application/json")}>Baixar backup</Button>
               <Button variant="soft" icon={<LuCopy />} onClick={() => copy(backup(), "Backup")}>Copiar backup</Button>
               <Button variant="soft" icon={<LuUpload />} onClick={() => file.current?.click()}>Restaurar backup</Button>
               <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ""; }} />
@@ -102,7 +102,7 @@ export function Settings() {
               <Button variant="primary" icon={<LuUpload />} onClick={() => go("importar")}>Importar extrato do banco (OFX, CSV, Excel)</Button>
             </div>
             <div className="btn-row">
-              <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`lumi-lancamentos-${todayISO()}.csv`, toCSV(state, [...state.transactions].sort((a, b) => a.date.localeCompare(b.date))))}>Exportar lançamentos (CSV)</Button>
+              <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`plutus-lancamentos-${todayISO()}.csv`, toCSV(state, [...state.transactions].sort((a, b) => a.date.localeCompare(b.date))))}>Exportar lançamentos (CSV)</Button>
               <Button variant="soft" icon={<LuCopy />} onClick={() => copy(toCSV(state, state.transactions), "CSV")}>Copiar CSV</Button>
             </div>
           </div>

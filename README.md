@@ -1,4 +1,4 @@
-# Lumi — finanças pessoais
+# Plutus — finanças pessoais
 
 Gerenciador financeiro pessoal inspirado no Mobills, com identidade própria.
 Princípio: abrir o app e entender a situação financeira em poucos segundos — sem confundir

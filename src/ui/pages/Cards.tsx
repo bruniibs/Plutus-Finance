@@ -128,7 +128,7 @@ export function Cards() {
     return (
       <div className="page">
         <header className="page-h"><div><p className="eyebrow">Crédito</p><h1>Cartões</h1></div></header>
-        <Panel><Empty icon={<LuCreditCard size={28} />} title="Nenhum cartão cadastrado" text="Cadastre o cartão com dia de fechamento e vencimento: o Lumi distribui compras e parcelas nas faturas certas." action={<Button variant="primary" onClick={() => setForm(blank(firstAcc))}>Adicionar cartão</Button>} /></Panel>
+        <Panel><Empty icon={<LuCreditCard size={28} />} title="Nenhum cartão cadastrado" text="Cadastre o cartão com dia de fechamento e vencimento: o Plutus distribui compras e parcelas nas faturas certas." action={<Button variant="primary" onClick={() => setForm(blank(firstAcc))}>Adicionar cartão</Button>} /></Panel>
         {form && <CardForm draft={form} onClose={() => setForm(null)} />}
       </div>
     );

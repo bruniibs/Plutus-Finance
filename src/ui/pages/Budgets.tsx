@@ -130,7 +130,7 @@ export function Budgets() {
 
       {rows.length === 0 ? (
         <Panel><Empty icon={<LuPiggyBank size={28} />} title={`Sem orçamentos em ${formatMonth(month, false)}`}
-          text="Defina quanto quer gastar por categoria no mês. O Lumi avisa quando você estiver perto do limite e mostra se o ritmo de gastos está adiantado."
+          text="Defina quanto quer gastar por categoria no mês. O Plutus avisa quando você estiver perto do limite e mostra se o ritmo de gastos está adiantado."
           action={<div className="btn-row" style={{ justifyContent: "center" }}>
             {prevHas && <Button variant="soft" icon={<LuCopy />} onClick={() => run((s) => A.copyBudgets(s, prev, month), "Orçamentos copiados.", { undoable: true })}>Copiar de {formatMonth(prev, false)}</Button>}
             <Button variant="primary" onClick={() => setForm(true)}>Criar orçamento</Button>

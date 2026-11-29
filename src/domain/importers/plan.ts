@@ -146,7 +146,7 @@ function institutionWords(s: string): string[] {
 
 /**
  * Fatura que estaria sendo paga numa data: a mais antiga já fechada e com valor em aberto;
- * se nenhuma estiver em aberto no Lumi, a de vencimento mais próximo da data.
+ * se nenhuma estiver em aberto no Plutus, a de vencimento mais próximo da data.
  */
 export function invoicePaidOn(state: AppState, card: Card, date: ISODate): MonthKey {
   const k = invoiceForPurchase(card, date);
@@ -207,11 +207,11 @@ export function buildPlan(state: AppState, target: ImportTarget, source: SourceR
     // já importado antes?
     if (existingKeys.has(key)) { row.state = "imported"; row.include = false; row.reason = "Já importado antes."; return row; }
 
-    // parcela de compra que já existe no Lumi?
+    // parcela de compra que já existe no Plutus?
     if (card && row.installment) {
       const g = findInstallmentGroup(state, card.id, row.label, Math.abs(s.amount), row.installment.total);
       if (g && g.some((t) => t.installment!.number === row.installment!.number)) {
-        row.state = "imported"; row.include = false; row.reason = `Parcela ${row.installment.number}/${row.installment.total} já está no Lumi.`; return row;
+        row.state = "imported"; row.include = false; row.reason = `Parcela ${row.installment.number}/${row.installment.total} já está no Plutus.`; return row;
       }
     }
 

@@ -1,4 +1,4 @@
-// Modelo de dados do Lumi.
+// Modelo de dados do Plutus.
 // Regra de ouro: todo valor monetário é um inteiro em CENTAVOS (R$ 10,50 = 1050).
 // Datas são strings ISO "AAAA-MM-DD" (sem fuso horário, para não "pular" de dia).
 

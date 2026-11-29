@@ -125,7 +125,7 @@ test("extrato de conta: salário, pagamento de fatura, transferência para conta
   assert.equal(plan[2].toAccountId, "nuconta");
   assert.equal(plan[3].action, "card_payment");
   assert.equal(plan[3].cardId, "nu");
-  assert.equal(plan[3].invoice, "2026-09"); // sem fatura em aberto no Lumi: a de vencimento mais próximo (28/09)
+  assert.equal(plan[3].invoice, "2026-09"); // sem fatura em aberto no Plutus: a de vencimento mais próximo (28/09)
   // com a fatura de outubro... ainda aberta e a de setembro com saldo, escolhe a de setembro (fechada e em aberto)
   const withDebt = A.saveCardPurchase(s, { description: "x", amount: 120409, date: "2026-09-01", installments: 1, cardId: "nu", categoryId: null, notes: "", tags: [], firstInvoice: null });
   assert.equal(buildPlan(withDebt, target, [{ line: 1, date: "2026-10-12", description: "Pagamento de fatura cartao Nubank", amount: -120409 }])[0].invoice, "2026-09");

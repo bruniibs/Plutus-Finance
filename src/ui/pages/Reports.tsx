@@ -86,7 +86,7 @@ export function Reports() {
   const csv = () => {
     const L: string[] = [];
     const r = (...cols: (string | number)[]) => L.push(cols.map((c) => (/[;"\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(";"));
-    r(`Relatório Lumi — ${periodLabel(period)}`);
+    r(`Relatório Plutus — ${periodLabel(period)}`);
     r("");
     r("Mês", "Receitas", "Despesas", "Resultado");
     for (const p of series) r(formatMonth(p.month), centsToInput(p.income), centsToInput(p.expense), centsToInput(p.net));
@@ -114,7 +114,7 @@ export function Reports() {
       <header className="page-h">
         <div><p className="eyebrow">Análises · {periodLabel(period)}</p><h1>Relatórios</h1></div>
         <div className="h-actions no-print">
-          <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`lumi-relatorio-${period.from}_${period.to}.csv`, csv())}>CSV</Button>
+          <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`plutus-relatorio-${period.from}_${period.to}.csv`, csv())}>CSV</Button>
           <Button variant="soft" icon={<LuCopy />} onClick={copy}>Copiar</Button>
           <Button variant="soft" icon={<LuPrinter />} onClick={() => { try { window.print(); } catch { notify("A impressão não está disponível aqui.", "error"); } }}>PDF / imprimir</Button>
         </div>

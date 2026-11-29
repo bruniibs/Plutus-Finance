@@ -1,4 +1,4 @@
-// Build do Lumi com esbuild.
+// Build do Plutus com esbuild.
 //   node build.mjs          -> dist/index.html (um arquivo só, com JS e CSS embutidos)
 //   node build.mjs --serve  -> servidor local com rebuild automático em http://localhost:5173
 import * as esbuild from "esbuild";
@@ -37,7 +37,7 @@ if (serve) {
   await ctx.watch();
   await writeHtml(false);
   const { port } = await ctx.serve({ servedir: "dist", port: 5173 });
-  console.log(`\n  Lumi rodando em http://localhost:${port}\n`);
+  console.log(`\n  Plutus rodando em http://localhost:${port}\n`);
 } else {
   await esbuild.build(options);
   await writeHtml(true);
