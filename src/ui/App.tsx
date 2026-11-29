@@ -4,7 +4,7 @@ import {
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
   LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload,
 } from "react-icons/lu";
-import { ACCENTS } from "../store/defaults";
+import { applyLook, rememberedLook, type Look } from "./themes";
 import { useStore } from "../store/store";
 import { useUI } from "./ui";
 import { go, useRoute, type Page } from "./router";
@@ -53,15 +53,13 @@ function Logo() {
   );
 }
 
-function useTheme(theme: string, accent: string) {
+function useTheme(settings: { theme: Look["mode"]; palette: string; accent: string } | undefined) {
+  const mode = settings?.theme, palette = settings?.palette, accent = settings?.accent;
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "system") root.removeAttribute("data-mode");
-    else root.setAttribute("data-mode", theme);
-    const a = ACCENTS[accent] ?? ACCENTS.azul;
-    root.style.setProperty("--accent-l", a.light);
-    root.style.setProperty("--accent-d", a.dark);
-  }, [theme, accent]);
+    // antes do login não há configurações: usa o visual lembrado deste aparelho
+    if (!mode || !palette || !accent) { const r = rememberedLook(); if (r) applyLook(r); return; }
+    applyLook({ mode, palette, accent });
+  }, [mode, palette, accent]);
 }
 
 function Onboarding() {
@@ -124,7 +122,7 @@ export function App() {
   const route = useRoute();
   const [drawer, setDrawer] = useState(false);
   const st = store.state;
-  useTheme(st?.settings.theme ?? "system", st?.settings.accent ?? "azul");
+  useTheme(st?.settings);
 
   const add = () => {
     if (!st?.accounts.some((a) => !a.archived)) { store.notify("Cadastre uma conta primeiro.", "error"); go("contas"); return; }

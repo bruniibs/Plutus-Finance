@@ -7,6 +7,8 @@ import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir, cp } from "node:fs/promises";
 
 const serve = process.argv.includes("--serve");
+// desenvolvimento e produção em pastas separadas: um build de produção não atrapalha o dev aberto
+const OUT = serve ? "dist-dev" : "dist";
 const options = {
   entryPoints: ["src/main.tsx"],
   bundle: true,
@@ -16,7 +18,7 @@ const options = {
   target: ["es2022"],
   jsx: "automatic",
   define: { "process.env.NODE_ENV": serve ? '"development"' : '"production"' },
-  outdir: "dist/assets",
+  outdir: `${OUT}/assets`,
   logLevel: "info",
 };
 
@@ -24,22 +26,22 @@ async function writeHtml(inline) {
   const tpl = await readFile("index.html", "utf8");
   let html;
   if (inline) {
-    const js = (await readFile("dist/assets/main.js", "utf8")).replace(/<\/script/gi, "<\\/script");
-    const css = await readFile("dist/assets/main.css", "utf8");
+    const js = (await readFile(`${OUT}/assets/main.js`, "utf8")).replace(/<\/script/gi, "<\\/script");
+    const css = await readFile(`${OUT}/assets/main.css`, "utf8");
     html = tpl.replace("<!--CSS-->", () => `<style>${css}</style>`).replace("<!--JS-->", () => `<script>${js}</script>`);
   } else {
     html = tpl.replace("<!--CSS-->", '<link rel="stylesheet" href="/assets/main.css" />').replace("<!--JS-->", '<script src="/assets/main.js"></script><script>new EventSource("/esbuild").addEventListener("change",()=>location.reload())</script>');
   }
-  await mkdir("dist", { recursive: true });
-  await writeFile("dist/index.html", html);
+  await mkdir(OUT, { recursive: true });
+  await writeFile(`${OUT}/index.html`, html);
   await copyPublic();
 }
 
 /** public/ -> dist/ (ícones, manifesto, service worker com a versão desta compilação). */
 async function copyPublic() {
-  await cp("public", "dist", { recursive: true });
+  await cp("public", OUT, { recursive: true });
   const sw = await readFile("public/sw.js", "utf8");
-  await writeFile("dist/sw.js", sw.replace("__VERSION__", serve ? "dev" : new Date().toISOString()));
+  await writeFile(`${OUT}/sw.js`, sw.replace("__VERSION__", serve ? "dev" : new Date().toISOString()));
 }
 
 if (serve) {
@@ -48,7 +50,7 @@ if (serve) {
   await writeHtml(false);
   // o esbuild fica numa porta interna; o servidor da API atende em 5173 e repassa o resto para ele,
   // assim front e API têm a mesma origem (o cookie de sessão funciona igual à produção)
-  const { port: esPort } = await ctx.serve({ servedir: "dist", port: 5174, host: "127.0.0.1" });
+  const { port: esPort } = await ctx.serve({ servedir: OUT, port: 5174, host: "127.0.0.1" });
   const api = spawn(process.execPath, ["--import", "tsx", "--watch-path=server", "--watch-path=src/store", "--watch-path=src/domain", "server/index.ts"], {
     stdio: "inherit",
     env: { ...process.env, PORT: process.env.PORT ?? "5173", DEV_PROXY: `http://127.0.0.1:${esPort}` },

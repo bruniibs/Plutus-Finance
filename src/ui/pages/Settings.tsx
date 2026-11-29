@@ -9,6 +9,8 @@ import { Button, Field, IconButton, Panel, Segmented, Toggle } from "../componen
 import { downloadText, toCSV } from "../export";
 import { go } from "../router";
 import { AccountPanel } from "../components/AccountPanel";
+import { ThemePicker } from "../components/ThemePicker";
+import { THEMES } from "../themes";
 import { InstallPanel } from "../components/InstallPanel";
 
 export function Settings() {
@@ -64,14 +66,17 @@ export function Settings() {
           </div>
         </Panel>
 
-        <Panel title="Aparência">
+        <Panel title="Aparência" className="span2">
           <div className="stackf">
-            <Field label="Tema">{() => <Segmented label="Tema" value={s.theme} onChange={(t) => setS({ theme: t })} options={[{ value: "system", label: "Automático" }, { value: "light", label: "Claro" }, { value: "dark", label: "Escuro" }]} />}</Field>
-            <Field label="Cor de destaque">{() => (
+            <Field label="Tema" hint="Muda o fundo, os cartões e os textos. Verde continua sendo entrada e vermelho, saída, em qualquer tema.">{() => (
+              <ThemePicker mode={s.theme} value={s.palette} onChange={(k) => setS({ palette: k, accent: THEMES[k].accent })} />
+            )}</Field>
+            <Field label="Modo">{() => <Segmented label="Modo" value={s.theme} onChange={(t) => setS({ theme: t })} options={[{ value: "system", label: "Automático" }, { value: "light", label: "Claro" }, { value: "dark", label: "Escuro" }]} />}</Field>
+            <Field label="Cor de destaque" hint="Cada tema já vem com uma cor combinando; troque se preferir.">{() => (
               <div className="accents" role="radiogroup" aria-label="Cor de destaque">
                 {Object.entries(ACCENTS).map(([k, a]) => (
                   <button key={k} type="button" role="radio" aria-checked={s.accent === k} className={s.accent === k ? "on" : ""} onClick={() => setS({ accent: k })}>
-                    <i style={{ background: a.light }} />{a.name}
+                    <i style={{ background: `light-dark(${a.light}, ${a.dark})` }} />{a.name}
                   </button>
                 ))}
               </div>

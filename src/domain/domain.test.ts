@@ -24,7 +24,7 @@ const tx = (over: Partial<Transaction>): Transaction => ({
 });
 const state = (over: Partial<AppState>): AppState => ({
   schemaVersion: 1, isDemo: false, accounts: [], cards: [], categories: [], transactions: [], recurrences: [], budgets: [], goals: [],
-  settings: { theme: "light", accent: "azul", widgets: [], hideValues: false, userName: "" }, ...over,
+  settings: { theme: "light", palette: "classico", accent: "azul", widgets: [], hideValues: false, userName: "" }, ...over,
 });
 
 // ---------- dinheiro ----------

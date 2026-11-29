@@ -11,10 +11,11 @@ export const uid = () =>
 export const ACCENTS: Record<string, { name: string; light: string; dark: string }> = {
   azul: { name: "Azul", light: "#3f5bd9", dark: "#8ea2ff" },
   lavanda: { name: "Lavanda", light: "#7457d6", dark: "#b6a4ff" },
-  ceu: { name: "Céu", light: "#1f7fb8", dark: "#7cc6f0" },
-  menta: { name: "Menta", light: "#178a72", dark: "#6fd6bd" },
+  ceu: { name: "Céu", light: "#1b75a9", dark: "#7cc6f0" },
+  menta: { name: "Menta", light: "#147d67", dark: "#6fd6bd" },
   rosa: { name: "Rosa", light: "#c2477e", dark: "#f29ac1" },
   grafite: { name: "Grafite", light: "#3d4256", dark: "#c3c8da" },
+  terracota: { name: "Terracota", light: "#b4532f", dark: "#f0a07c" },
 };
 
 /** Cores para contas, cartões e categorias. */
@@ -38,6 +39,7 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
 
 export const defaultSettings = (): Settings => ({
   theme: "system",
+  palette: "classico",
   accent: "azul",
   widgets: (["summary", "forecast", "upcoming", "budgets", "goals", "cards", "categories", "subscriptions", "accounts", "evolution"] as WidgetId[]).map((id) => ({ id, visible: true })),
   hideValues: false,

@@ -11,13 +11,21 @@
   --accent-d: #8ea2ff;
   --accent: light-dark(var(--accent-l), var(--accent-d));
   --on-accent: light-dark(#fff, #0d0f17);
-  --bg: light-dark(#f5f5fb, #0d0f17);
-  --surface: light-dark(#ffffff, #151826);
-  --surface-2: light-dark(#f0f0f8, #1c2032);
-  --line: light-dark(#e6e6f0, #262a3d);
-  --ink: light-dark(#161a2e, #eceefa);
-  --ink-2: light-dark(#565b75, #a9aec7);
-  --ink-3: light-dark(#868ba4, #747992);
+  /* paleta neutra: valores do tema "Clássico"; outros temas trocam as variáveis -l/-d (ui/themes.ts) */
+  --bg-l: #f5f5fb; --bg-d: #0d0f17;
+  --surface-l: #ffffff; --surface-d: #151826;
+  --surface-2-l: #f0f0f8; --surface-2-d: #1c2032;
+  --line-l: #e6e6f0; --line-d: #262a3d;
+  --ink-l: #161a2e; --ink-d: #eceefa;
+  --ink-2-l: #565b75; --ink-2-d: #a9aec7;
+  --ink-3-l: #80859e; --ink-3-d: #7e839c;
+  --bg: light-dark(var(--bg-l), var(--bg-d));
+  --surface: light-dark(var(--surface-l), var(--surface-d));
+  --surface-2: light-dark(var(--surface-2-l), var(--surface-2-d));
+  --line: light-dark(var(--line-l), var(--line-d));
+  --ink: light-dark(var(--ink-l), var(--ink-d));
+  --ink-2: light-dark(var(--ink-2-l), var(--ink-2-d));
+  --ink-3: light-dark(var(--ink-3-l), var(--ink-3-d));
   --in: light-dark(#0f8a69, #4fd1a5);
   --out: light-dark(#cc3d57, #ff8197);
   --warn: light-dark(#b87708, #f2bd5b);
@@ -310,6 +318,17 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 
 /* ---------- settings ---------- */
 .set-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.set-grid > .span2 { grid-column: 1 / -1; }
+.tp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.tp { display: grid; gap: 0; padding: 0; text-align: left; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); overflow: hidden; transition: border-color .15s, transform .15s; }
+.tp:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.tp.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent); }
+.tp-prev { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--line); }
+.tp-txt { display: grid; gap: 2px; padding: 10px 12px 12px; }
+.tp-txt strong { display: flex; align-items: center; gap: 6px; font-size: 14.5px; }
+.tp-txt strong svg { color: var(--accent); }
+.tp-txt small { color: var(--ink-2); font-size: 12.5px; line-height: 1.35; }
+@media (max-width: 600px) { .tp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .tp-txt small { display: none; } }
 .accents { display: flex; flex-wrap: wrap; gap: 8px; }
 .accents button { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 6px 12px 6px 7px; min-height: 38px; font-weight: 650; font-size: 13.5px; }
 .accents button i { width: 22px; height: 22px; border-radius: 50%; }

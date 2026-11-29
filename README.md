@@ -50,7 +50,12 @@ Backup: Configurações → Seus dados → Baixar backup.
 
 Também há um `Dockerfile` para quem preferir outro serviço com Docker.
 
-## O que tem nesta versão (v0.9)
+## O que tem nesta versão (v0.10)
+
+- **Temas** (v0.10): sete temas de cor — Clássico, Grafite, Areia, Floresta, Oceano, Rosé e Meia-noite (preto puro para OLED) —
+  cada um com versão clara e escura e cor de destaque combinando (que pode ser trocada). Escolha com pré-visualização em
+  Configurações → Aparência. Verde/vermelho/amarelo mantêm o mesmo significado em todos. Contraste conferido (WCAG).
+  O visual escolhido também vale nas telas de login e carregamento deste aparelho. Temas ficam em `src/ui/themes.ts`.
 
 - **App instalável (PWA)** (v0.9): instala na tela inicial do celular (Android pelo Chrome; iPhone pelo Safari →
   Compartilhar → Adicionar à Tela de Início) e no computador (Chrome/Edge), com ícone e tela cheia. A tela do app fica
@@ -96,7 +101,7 @@ Também há um `Dockerfile` para quem preferir outro serviço com Docker.
   conciliação com lançamentos pendentes; conferência com o saldo do banco e ajuste do saldo inicial.
 - **Seletores com busca** para categorias, contas e cartões (sem acento/maiúscula), com criação rápida de categoria.
 - **Categorias**: subcategorias, cor, ícone, reordenar, excluir movendo os lançamentos.
-- **Configurações**: tema claro/escuro/automático, cor de destaque, modo discreto, backup/restauração JSON.
+- **Configurações**: tema de cores, modo claro/escuro/automático, cor de destaque, modo discreto, backup/restauração JSON.
 
 ## Regras financeiras (onde ficam e por quê)
 

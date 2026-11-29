@@ -200,7 +200,9 @@ export type WidgetId =
 
 export interface Settings {
   theme: "light" | "dark" | "system";
-  accent: string; // chave da paleta
+  /** Tema de cores (chave de THEMES em ui/themes.ts). */
+  palette: string;
+  accent: string; // chave de ACCENTS
   widgets: { id: WidgetId; visible: boolean }[];
   hideValues: boolean;
   userName: string;
