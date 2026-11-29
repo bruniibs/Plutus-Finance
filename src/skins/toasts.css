@@ -59,15 +59,19 @@
 [data-skin=toasts] .sync > span { white-space: normal; line-height: 1.25; }
 [data-skin=toasts] .logo { text-shadow: 0 0 6px var(--gingham-base), 0 0 2px var(--gingham-base); }
 [data-skin=toasts] .logo b { font-size: 24px; color: var(--ink); }
-[data-skin=toasts] :is(.side-top, .onb, .topbar) .logo svg {
-  /* logo servido num prato com aro azul */
-  width: 40px;
-  height: 40px;
-  padding: 7px;
+/* logo: torradinha servida num prato com aro azul */
+[data-skin=toasts] .logo-default { display: none; }
+[data-skin=toasts] .logo-toast {
+  display: block;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 6px;
   border-radius: 50%;
-  background: radial-gradient(circle, #fff 55%, #eef1f8 70%, #fff 100%);
-  box-shadow: inset 0 0 0 2.5px #3b5fb8, inset 0 0 0 4px #fff, 0 3px 8px rgb(30 40 90 / .25);
+  background: radial-gradient(circle, #fff 52%, #edf0f7 66%, #fff 80%);
+  box-shadow: inset 0 0 0 2.5px #3b5fb8, inset 0 0 0 4.5px #fff, inset 0 0 0 5.5px #c9d4ee, 0 3px 8px rgb(30 40 90 / .25);
 }
+[data-skin=toasts] .logo-toast path:first-of-type { filter: drop-shadow(0 1px .6px rgb(90 50 20 / .35)); }
 [data-skin=toasts] .nav {
   background: color-mix(in srgb, var(--surface) 94%, transparent);
   color: var(--ink);
@@ -152,6 +156,41 @@
   pointer-events: none;
 }
 
+/* faixa do dinheiro: a barra é uma torrada; o comprometido é a manteiga passada por cima;
+   o previsto fica listrado de azul, como a toalha */
+[data-skin=toasts] {
+  /* "comprometido" deixa de ser lavanda no resto do tema: vira marrom de casca */
+  --lav: light-dark(#9a5a26, #e2a66b);
+}
+[data-skin=toasts] .rib-bar {
+  height: 24px;
+  background:
+    radial-gradient(circle at 30% 40%, rgb(140 80 30 / .35) .8px, transparent 1.3px) 0 0 / 13px 9px,
+    linear-gradient(180deg, #eec088, #dba062);
+  box-shadow: inset 0 0 0 2px #a8642c, inset 0 2px 4px rgb(90 45 10 / .3);
+}
+[data-skin=toasts] .rib-comm {
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: 99px 10px 10px 99px;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .55), transparent 45%),
+    repeating-linear-gradient(100deg, transparent 0 9px, rgb(220 170 40 / .25) 9px 11px),
+    linear-gradient(180deg, #fff1b0, #f6d867 55%, #ebc246);
+  box-shadow: inset 0 -1.5px 0 rgb(190 140 20 / .45), 2px 0 0 #d9ab32, 3px 1px 4px rgb(120 80 10 / .3);
+}
+[data-skin=toasts] .rib-in {
+  top: 3px;
+  bottom: 3px;
+  background: repeating-linear-gradient(135deg, rgb(70 104 190 / .55) 0 5px, rgb(255 255 255 / .25) 5px 10px);
+}
+[data-skin=toasts] .rib-mark { background: #3b2010; width: 3px; border-radius: 2px; }
+[data-skin=toasts] .rib-legend dt i { width: 12px; height: 12px; border-radius: 4px; }
+[data-skin=toasts] .sw-free { background: linear-gradient(180deg, #eec088, #dba062); outline: 1.5px solid #a8642c; }
+[data-skin=toasts] .sw-comm { background: linear-gradient(180deg, #fff1b0, #ebc246); outline: 1.5px solid #d9ab32; }
+[data-skin=toasts] .sw-in { background: repeating-linear-gradient(135deg, rgb(70 104 190 / .75) 0 2px, transparent 2px 4px); outline: 1px solid rgb(70 104 190 / .5); }
+
 /* controles e avisos */
 [data-skin=toasts] .seg button.on { background: linear-gradient(180deg, var(--butter-1), var(--butter-2)); color: var(--label-ink); }
 [data-skin=toasts] .setup { background: var(--surface); border: 2px dashed var(--scallop); }
@@ -204,3 +243,6 @@
   [data-skin=toasts] .hero { background: #fff; }
   [data-skin=toasts] .hero::after { display: none; }
 }
+
+/* sem nada comprometido, não sobra um fiapo de manteiga */
+[data-skin=toasts] .rib-comm[style*="width: 0%"] { display: none; }

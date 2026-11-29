@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useId, useState } from "react";
 import {
   LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
@@ -41,12 +41,26 @@ const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "categorias", label: "Categorias", icon: <LuTags /> },
 ];
 function Logo() {
+  const gid = "logo-toast-" + useId().replace(/[^a-zA-Z0-9_-]/g, ""); // id único: o logo aparece mais de uma vez na página
   return (
     <span className="logo" aria-label="Plutus">
-      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <svg className="logo-default" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
         <rect x="2" y="2" width="28" height="28" rx="9" fill="var(--accent)" />
         <path d="M9 21.5c3.2-1.6 5.2-4.6 6-9.5.8 4.9 2.8 7.9 7 9.5" fill="none" stroke="var(--on-accent)" strokeWidth="2.4" strokeLinecap="round" />
         <circle cx="15" cy="9" r="1.9" fill="var(--on-accent)" />
+      </svg>
+      {/* tema Toasts: o símbolo tostado numa fatia de pão (o prato vem do CSS) */}
+      <svg className="logo-toast" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <defs>
+          <radialGradient id={gid} cx="50%" cy="58%" r="60%">
+            <stop offset="0" stopColor="#f0c07c" />
+            <stop offset=".7" stopColor="#f6d9a4" />
+            <stop offset="1" stopColor="#f3cf94" />
+          </radialGradient>
+        </defs>
+        <path d="M6.2 27.2V14.6C3.7 13.7 2.9 11.2 4 9C5.6 5.8 10.1 4.2 16 4.2S26.4 5.8 28 9c1.1 2.2.3 4.7-2.2 5.6v12.6c0 1.2-1 2.1-2.1 2.1H8.3c-1.2 0-2.1-.9-2.1-2.1Z" fill={`url(#${gid})`} stroke="#a8642c" strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M10.4 23.6c2.6-1.3 4.2-3.8 4.9-7.8.7 4 2.3 6.5 5.7 7.8" fill="none" stroke="#7a4118" strokeWidth="2.1" strokeLinecap="round" />
+        <circle cx="15.4" cy="12.4" r="1.6" fill="#7a4118" />
       </svg>
       <b>plutus</b>
     </span>

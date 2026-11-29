@@ -59,6 +59,7 @@ small { font-size: 12.5px; }
 .side-top { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 12px; }
 .logo { display: inline-flex; align-items: center; gap: 9px; }
 .logo b { font-size: 21px; font-weight: 800; letter-spacing: -.03em; }
+.logo-toast { display: none; } /* aparece só no tema Toasts (skins/toasts.css) */
 .side-add { margin: 4px 0 12px; justify-content: center; }
 .nav { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: var(--ink-2); font-weight: 600; text-align: left; min-height: 42px; }
 .nav svg { width: 19px; height: 19px; flex: none; }
