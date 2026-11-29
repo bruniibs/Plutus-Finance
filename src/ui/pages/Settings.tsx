@@ -1,0 +1,129 @@
+import React, { useRef } from "react";
+import { LuChevronDown, LuChevronUp, LuCopy, LuDownload, LuEye, LuEyeOff, LuUpload } from "react-icons/lu";
+import type { Settings as S } from "../../domain/types";
+import { todayISO } from "../../domain/dates";
+import { ACCENTS, WIDGET_LABELS } from "../../store/defaults";
+import { migrate, useApp } from "../../store/store";
+import { useUI } from "../ui";
+import { Button, Field, IconButton, Panel, Segmented, Toggle } from "../components/kit";
+import { downloadText, toCSV } from "../export";
+import { go } from "../router";
+
+export function Settings() {
+  const { state, run, replace, notify, startEmpty } = useApp();
+  const ui = useUI();
+  const file = useRef<HTMLInputElement>(null);
+  const s = state.settings;
+  const setS = (patch: Partial<S>) => run((st) => ({ ...st, settings: { ...st.settings, ...patch } }));
+  const backup = () => JSON.stringify(state, null, 1);
+
+  const importFile = async (f: File) => {
+    try {
+      const next = migrate(JSON.parse(await f.text()));
+      if (await ui.confirm({ title: "Restaurar backup?", danger: true, confirmLabel: "Restaurar", text: <>Os dados atuais serão substituídos pelos do arquivo ({next.transactions.length} lançamentos, {next.accounts.length} contas, {next.cards.length} cartões).</> })) {
+        replace(next);
+        notify("Backup restaurado.");
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Arquivo inválido.", "error");
+    }
+  };
+
+  const copy = async (text: string, what: string) => {
+    try { await navigator.clipboard.writeText(text); notify(`${what} copiado.`); } catch { notify("Não foi possível copiar aqui.", "error"); }
+  };
+
+  const widgets = s.widgets;
+  const moveW = (i: number, d: -1 | 1) => {
+    const w = [...widgets]; const j = i + d;
+    if (j < 0 || j >= w.length) return;
+    [w[i], w[j]] = [w[j], w[i]];
+    setS({ widgets: w });
+  };
+
+  return (
+    <div className="page">
+      <header className="page-h"><div><p className="eyebrow">Preferências</p><h1>Configurações</h1></div></header>
+
+      <div className="set-grid">
+        <Panel title="Perfil e região">
+          <div className="stackf">
+            <Field label="Como quer ser chamada?">{(id) => <input id={id} value={s.userName} onChange={(e) => setS({ userName: e.target.value })} maxLength={30} placeholder="Seu nome" />}</Field>
+            <dl className="facts">
+              <div><dt>Idioma</dt><dd>Português (Brasil)</dd></div>
+              <div><dt>Moeda</dt><dd>Real (R$)</dd></div>
+              <div><dt>Datas</dt><dd>DD/MM/AAAA</dd></div>
+              <div><dt>Números</dt><dd>1.234,56</dd></div>
+            </dl>
+          </div>
+        </Panel>
+
+        <Panel title="Aparência">
+          <div className="stackf">
+            <Field label="Tema">{() => <Segmented label="Tema" value={s.theme} onChange={(t) => setS({ theme: t })} options={[{ value: "system", label: "Automático" }, { value: "light", label: "Claro" }, { value: "dark", label: "Escuro" }]} />}</Field>
+            <Field label="Cor de destaque">{() => (
+              <div className="accents" role="radiogroup" aria-label="Cor de destaque">
+                {Object.entries(ACCENTS).map(([k, a]) => (
+                  <button key={k} type="button" role="radio" aria-checked={s.accent === k} className={s.accent === k ? "on" : ""} onClick={() => setS({ accent: k })}>
+                    <i style={{ background: a.light }} />{a.name}
+                  </button>
+                ))}
+              </div>
+            )}</Field>
+            <Toggle checked={s.hideValues} onChange={(v) => setS({ hideValues: v })} label="Ocultar valores (modo discreto)" />
+          </div>
+        </Panel>
+
+        <Panel title="Painel inicial">
+          <ul className="rows">
+            {widgets.map((w, i) => (
+              <li key={w.id} className="row">
+                <div className="row-main"><strong>{WIDGET_LABELS[w.id]}</strong></div>
+                <div className="row-actions show">
+                  <IconButton label="Subir" onClick={() => moveW(i, -1)} disabled={i === 0}><LuChevronUp /></IconButton>
+                  <IconButton label="Descer" onClick={() => moveW(i, 1)} disabled={i === widgets.length - 1}><LuChevronDown /></IconButton>
+                  <IconButton label={w.visible ? "Ocultar" : "Mostrar"} onClick={() => setS({ widgets: widgets.map((x, k) => (k === i ? { ...x, visible: !x.visible } : x)) })}>{w.visible ? <LuEye /> : <LuEyeOff />}</IconButton>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+
+        <Panel title="Seus dados">
+          <div className="stackf">
+            <p className="hint">Os dados ficam salvos neste navegador, neste aparelho. Faça backup de vez em quando — é o arquivo que restaura tudo.</p>
+            <div className="btn-row">
+              <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`lumi-backup-${todayISO()}.json`, backup(), "application/json")}>Baixar backup</Button>
+              <Button variant="soft" icon={<LuCopy />} onClick={() => copy(backup(), "Backup")}>Copiar backup</Button>
+              <Button variant="soft" icon={<LuUpload />} onClick={() => file.current?.click()}>Restaurar backup</Button>
+              <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile(f); e.target.value = ""; }} />
+            </div>
+            <div className="btn-row">
+              <Button variant="primary" icon={<LuUpload />} onClick={() => go("importar")}>Importar extrato do banco (OFX, CSV, Excel)</Button>
+            </div>
+            <div className="btn-row">
+              <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`lumi-lancamentos-${todayISO()}.csv`, toCSV(state, [...state.transactions].sort((a, b) => a.date.localeCompare(b.date))))}>Exportar lançamentos (CSV)</Button>
+              <Button variant="soft" icon={<LuCopy />} onClick={() => copy(toCSV(state, state.transactions), "CSV")}>Copiar CSV</Button>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Zona de cuidado" className="danger-zone">
+          <div className="stackf">
+            {state.isDemo && <p>Você está usando <b>dados de exemplo</b>. Quando quiser começar de verdade, apague tudo e comece do zero — suas categorias voltam ao padrão.</p>}
+            <div className="btn-row">
+              <Button variant="danger" onClick={async () => {
+                if (await ui.confirm({ title: "Apagar todos os dados?", danger: true, confirmLabel: "Apagar tudo", text: <>Contas, cartões, lançamentos e categorias deste navegador serão apagados. <b>Não dá para desfazer</b> — baixe um backup antes se quiser guardar algo.</> })) {
+                  startEmpty(); notify("Tudo apagado. Comece cadastrando uma conta.");
+                }
+              }}>{state.isDemo ? "Apagar exemplo e começar do zero" : "Apagar todos os dados"}</Button>
+              <Button onClick={async () => {
+                if (await ui.confirm({ title: "Voltar à tela inicial?", danger: true, confirmLabel: "Sair e apagar", text: "Os dados deste navegador serão apagados e você volta para a escolha entre começar do zero ou explorar o exemplo." })) replace(null);
+              }}>Voltar à tela de boas-vindas</Button>
+            </div>
+          </div>
+        </Panel>
+      </div>
+    </div>
+  );
+}

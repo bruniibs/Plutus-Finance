@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "include": ["src/domain", "src/store/actions.ts", "src/store/defaults.ts", "src/store/demo.ts", "src/store/*.test.ts"] }

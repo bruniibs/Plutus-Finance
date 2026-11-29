@@ -1,0 +1,221 @@
+// Modelo de dados do Lumi.
+// Regra de ouro: todo valor monetário é um inteiro em CENTAVOS (R$ 10,50 = 1050).
+// Datas são strings ISO "AAAA-MM-DD" (sem fuso horário, para não "pular" de dia).
+
+export type ISODate = string; // "2026-11-25"
+export type MonthKey = string; // "2026-11"
+export type Cents = number;
+
+export type AccountType =
+  | "corrente"
+  | "poupanca"
+  | "carteira"
+  | "digital"
+  | "investimento"
+  | "reserva"
+  | "outra";
+
+export interface Account {
+  id: string;
+  name: string;
+  institution: string;
+  type: AccountType;
+  initialBalance: Cents; // saldo no momento do cadastro
+  color: string;
+  icon: string;
+  includeInTotal: boolean; // entra no "saldo disponível"?
+  archived: boolean;
+}
+
+export interface Card {
+  id: string;
+  name: string;
+  nickname: string;
+  institution: string;
+  brand: string; // Visa, Mastercard, Elo...
+  limit: Cents;
+  closingDay: number; // 1..31
+  dueDay: number; // 1..31
+  color: string;
+  paymentAccountId: string | null; // conta padrão para pagar a fatura
+  archived: boolean;
+}
+
+export type CategoryKind = "income" | "expense";
+
+export interface Category {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  color: string;
+  icon: string;
+  parentId: string | null; // subcategoria aponta para a categoria-mãe
+  order: number;
+}
+
+/**
+ * Tipos de movimentação:
+ * - income:       receita em conta
+ * - expense:      despesa em conta OU compra no cartão (quando cardId existe)
+ * - transfer:     conta -> conta. NÃO é receita nem despesa.
+ * - card_payment: pagamento de fatura (conta -> cartão). NÃO é despesa:
+ *                 a despesa já foi registrada em cada compra.
+ * - refund:       estorno no cartão. Reduz a fatura e devolve limite.
+ */
+export type TxKind = "income" | "expense" | "transfer" | "card_payment" | "refund";
+
+/** Status guardado. "atrasado" não é guardado: é derivado (pendente + vencido). */
+export type TxStatus = "paid" | "pending" | "scheduled";
+export type EffectiveStatus = TxStatus | "overdue";
+
+export interface Installment {
+  groupId: string; // todas as parcelas de uma compra compartilham o groupId
+  number: number; // 1..total
+  total: number;
+  purchaseTotal: Cents; // valor total da compra
+}
+
+export interface Transaction {
+  id: string;
+  kind: TxKind;
+  description: string;
+  amount: Cents; // sempre positivo; o sinal vem do kind
+  date: ISODate; // data da movimentação / competência
+  dueDate: ISODate | null; // vencimento (contas a pagar/receber)
+  status: TxStatus; // para itens de cartão é sempre "paid" (quem quita é a fatura)
+  paidAt: ISODate | null; // data em que foi efetivamente pago/recebido
+  accountId: string | null; // conta afetada (origem na transferência)
+  toAccountId: string | null; // destino da transferência
+  cardId: string | null;
+  invoice: MonthKey | null; // fatura (mês de vencimento) para itens de cartão
+  categoryId: string | null;
+  paymentMethod: string;
+  notes: string;
+  tags: string[];
+  installment: Installment | null;
+  refundOf?: string | null; // estorno: groupId (ou id) da compra original
+  recurrence?: { id: string; date: ISODate } | null; // gerado por uma recorrência (id + data da ocorrência)
+  importKey?: string | null; // impressão digital da linha importada (evita importar duas vezes)
+  createdAt: string;
+}
+
+export type Frequency =
+  | "weekly"
+  | "biweekly"
+  | "monthly"
+  | "bimonthly"
+  | "quarterly"
+  | "semiannual"
+  | "annual"
+  | "custom";
+
+/**
+ * Regra de repetição. As ocorrências até o fim do mês atual viram lançamentos de verdade
+ * (pendentes, para marcar como pagos). As seguintes são "virtuais": entram na projeção,
+ * mas só viram lançamento quando o mês chega — assim mudar o valor não exige editar 50 lançamentos.
+ */
+export interface Recurrence {
+  id: string;
+  name: string;
+  kind: "income" | "expense";
+  amount: Cents;
+  frequency: Frequency;
+  custom: { every: number; unit: "days" | "months" } | null; // só para "custom"
+  startDate: ISODate; // primeira cobrança (define o dia das seguintes)
+  endDate: ISODate | null; // última cobrança possível
+  since: ISODate; // ocorrências antes desta data não são geradas (ex.: data de criação)
+  categoryId: string | null;
+  accountId: string | null;
+  cardId: string | null; // assinatura no cartão
+  isSubscription: boolean;
+  active: boolean;
+  skipped: ISODate[]; // ocorrências que o usuário excluiu (não regerar)
+  paymentMethod: string;
+  notes: string;
+  tags: string[];
+  createdAt: string;
+}
+
+/** Limite de gasto de uma categoria-mãe num mês (subcategorias contam junto). */
+export interface Budget {
+  id: string;
+  month: MonthKey;
+  categoryId: string;
+  amount: Cents;
+}
+
+export interface GoalEntry {
+  id: string;
+  kind: "deposit" | "withdraw";
+  amount: Cents;
+  date: ISODate;
+  note: string;
+  txId: string | null; // transferência real entre contas criada junto (se houve)
+}
+
+/**
+ * Meta financeira. O valor guardado é: inicial + aportes - retiradas.
+ * Se a meta tem uma conta associada (ex.: Reserva), um aporte "vindo de outra conta"
+ * cria também uma transferência de verdade — assim o saldo das contas continua certo.
+ */
+export interface Goal {
+  id: string;
+  name: string;
+  description: string;
+  target: Cents;
+  initial: Cents; // quanto já estava guardado ao criar
+  targetDate: ISODate | null;
+  accountId: string | null;
+  icon: string;
+  color: string;
+  image: string | null; // data URL pequena (redimensionada no navegador)
+  entries: GoalEntry[];
+  archived: boolean;
+  createdAt: ISODate;
+}
+
+/** Como ler um CSV/planilha de um banco (lembrado pelo cabeçalho do arquivo). */
+export interface ImportProfile {
+  date: number;
+  description: number;
+  description2?: number | null; // segunda coluna de texto (ex.: Inter: Histórico + Descrição)
+  amount: number | null; // coluna única com sinal
+  debit: number | null; // ou duas colunas
+  credit: number | null;
+  dateFormat: "dmy" | "ymd" | "mdy";
+  positiveIsExpense: boolean; // ex.: CSV de cartão do Nubank (gasto vem positivo)
+}
+
+export type WidgetId =
+  | "summary"
+  | "forecast"
+  | "accounts"
+  | "cards"
+  | "categories"
+  | "upcoming"
+  | "evolution"
+  | "subscriptions"
+  | "budgets"
+  | "goals";
+
+export interface Settings {
+  theme: "light" | "dark" | "system";
+  accent: string; // chave da paleta
+  widgets: { id: WidgetId; visible: boolean }[];
+  hideValues: boolean;
+  userName: string;
+  importProfiles?: Record<string, ImportProfile>; // mapeamento de colunas lembrado por formato de arquivo
+}
+
+export interface AppState {
+  schemaVersion: number;
+  isDemo: boolean; // true = dados de exemplo (sinalizado em toda a interface)
+  accounts: Account[];
+  cards: Card[];
+  categories: Category[];
+  transactions: Transaction[];
+  recurrences: Recurrence[];
+  budgets: Budget[];
+  goals: Goal[];
+  settings: Settings;
+}

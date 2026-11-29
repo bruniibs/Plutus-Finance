@@ -1,0 +1,210 @@
+import React, { useEffect, useState } from "react";
+import {
+  LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
+  LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
+} from "react-icons/lu";
+import { ACCENTS } from "../store/defaults";
+import { useStore } from "../store/store";
+import { useUI } from "./ui";
+import { go, useRoute, type Page } from "./router";
+import { Button, IconButton } from "./components/kit";
+import { TxForm } from "./components/TxForm";
+import { PayForm } from "./components/PayForm";
+import { Dashboard } from "./pages/Dashboard";
+import { Transactions } from "./pages/Transactions";
+import { Accounts } from "./pages/Accounts";
+import { Cards } from "./pages/Cards";
+import { Cashflow } from "./pages/Cashflow";
+import { Categories } from "./pages/Categories";
+import { Settings } from "./pages/Settings";
+import { Recurrences } from "./pages/Recurrences";
+import { Budgets } from "./pages/Budgets";
+import { Calendar } from "./pages/Calendar";
+import { Goals } from "./pages/Goals";
+import { Reports } from "./pages/Reports";
+import { Import } from "./pages/Import";
+
+const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
+  { page: "inicio", label: "Visão geral", icon: <LuLayoutDashboard /> },
+  { page: "lancamentos", label: "Lançamentos", icon: <LuArrowLeftRight /> },
+  { page: "contas", label: "Contas", icon: <LuWallet /> },
+  { page: "cartoes", label: "Cartões", icon: <LuCreditCard /> },
+  { page: "fluxo", label: "Fluxo de caixa", icon: <LuChartLine /> },
+  { page: "calendario", label: "Calendário", icon: <LuCalendarDays /> },
+  { page: "orcamentos", label: "Orçamentos", icon: <LuPiggyBank /> },
+  { page: "metas", label: "Metas", icon: <LuTarget /> },
+  { page: "relatorios", label: "Relatórios", icon: <LuChartColumn /> },
+  { page: "recorrencias", label: "Recorrências", icon: <LuRepeat /> },
+  { page: "categorias", label: "Categorias", icon: <LuTags /> },
+];
+function Logo() {
+  return (
+    <span className="logo" aria-label="Lumi">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <rect x="2" y="2" width="28" height="28" rx="9" fill="var(--accent)" />
+        <path d="M9 21.5c3.2-1.6 5.2-4.6 6-9.5.8 4.9 2.8 7.9 7 9.5" fill="none" stroke="var(--on-accent)" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="15" cy="9" r="1.9" fill="var(--on-accent)" />
+      </svg>
+      <b>lumi</b>
+    </span>
+  );
+}
+
+function useTheme(theme: string, accent: string) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === "system") root.removeAttribute("data-mode");
+    else root.setAttribute("data-mode", theme);
+    const a = ACCENTS[accent] ?? ACCENTS.azul;
+    root.style.setProperty("--accent-l", a.light);
+    root.style.setProperty("--accent-d", a.dark);
+  }, [theme, accent]);
+}
+
+function Onboarding() {
+  const { startEmpty, startDemo } = useStore();
+  return (
+    <div className="onb">
+      <div className="onb-in">
+        <Logo />
+        <h1>Seu dinheiro, claro em poucos segundos.</h1>
+        <p>Contas, cartões, faturas e parcelas num lugar só — e uma projeção de quanto você vai ter nos próximos dias, sem confundir dinheiro disponível com dinheiro previsto.</p>
+        <div className="onb-choices">
+          <button className="onb-c primary" onClick={startEmpty}>
+            <LuSparkles size={22} />
+            <strong>Começar do zero</strong>
+            <small>Categorias prontas; você cadastra suas contas e cartões.</small>
+          </button>
+          <button className="onb-c" onClick={startDemo}>
+            <LuLayoutDashboard size={22} />
+            <strong>Explorar com dados de exemplo</strong>
+            <small>Seis meses fictícios para testar tudo. Identificados como exemplo e apagáveis a qualquer momento.</small>
+          </button>
+        </div>
+        <p className="onb-note">Tudo fica salvo só neste navegador. Nenhum banco é conectado e nenhuma senha é pedida.</p>
+      </div>
+    </div>
+  );
+}
+
+function SetupGuide() {
+  const { state } = useStore();
+  const ui = useUI();
+  if (!state || state.isDemo) return null;
+  const steps = [
+    { done: state.accounts.length > 0, label: "Cadastre sua primeira conta", act: () => go("contas") },
+    { done: state.cards.length > 0, label: "Adicione um cartão de crédito (opcional)", act: () => go("cartoes") },
+    { done: state.transactions.length > 0, label: "Registre o primeiro lançamento — ou importe o extrato do banco (OFX/CSV)", act: () => (state.accounts.length ? go("importar") : go("contas")) },
+  ];
+  if (steps[0].done && steps[2].done) return null;
+  return (
+    <div className="setup">
+      <strong>Primeiros passos</strong>
+      <ol>{steps.map((s, i) => <li key={i} className={s.done ? "done" : ""}><button onClick={s.act} disabled={s.done}>{s.label}</button></li>)}</ol>
+    </div>
+  );
+}
+
+export function App() {
+  const store = useStore();
+  const ui = useUI();
+  const route = useRoute();
+  const [drawer, setDrawer] = useState(false);
+  const st = store.state;
+  useTheme(st?.settings.theme ?? "system", st?.settings.accent ?? "azul");
+
+  const add = () => {
+    if (!st?.accounts.some((a) => !a.archived)) { store.notify("Cadastre uma conta primeiro.", "error"); go("contas"); return; }
+    ui.openTx();
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (document.querySelector(".modal, .ss-pop")) return; // atalho só vale com a tela livre
+      if (e.key === "n" && st && !ui.txForm) { e.preventDefault(); add(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  useEffect(() => setDrawer(false), [route.page, route.param]);
+
+  if (!st) return <><Onboarding /><Toasts /></>;
+
+  const page = {
+    inicio: <Dashboard />, lancamentos: <Transactions />, contas: <Accounts />, cartoes: <Cards />,
+    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, config: <Settings />,
+  }[route.page];
+
+  const hide = st.settings.hideValues;
+  return (
+    <div className="shell">
+      <aside className={`side ${drawer ? "open" : ""}`}>
+        <div className="side-top">
+          <Logo />
+          <IconButton label="Fechar menu" className="only-m" onClick={() => setDrawer(false)}><LuX /></IconButton>
+        </div>
+        <Button variant="primary" className="side-add" icon={<LuPlus />} onClick={add}>Novo lançamento</Button>
+        <nav aria-label="Principal">
+          {NAV.map((n) => (
+            <button key={n.page} className={`nav ${route.page === n.page ? "on" : ""}`} onClick={() => go(n.page)} aria-current={route.page === n.page ? "page" : undefined}>
+              {n.icon}<span>{n.label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="side-bottom">
+          <button className="nav" onClick={() => store.run((s) => ({ ...s, settings: { ...s.settings, hideValues: !hide } }))}>
+            {hide ? <LuEyeOff /> : <LuEye />}<span>{hide ? "Mostrar valores" : "Ocultar valores"}</span>
+          </button>
+          <button className={`nav ${route.page === "config" ? "on" : ""}`} onClick={() => go("config")}><LuSettings /><span>Configurações</span></button>
+        </div>
+      </aside>
+      {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
+
+      <main className="main">
+        <div className="topbar only-m">
+          <IconButton label="Menu" onClick={() => setDrawer(true)}><LuMenu /></IconButton>
+          <Logo />
+          <IconButton label={hide ? "Mostrar valores" : "Ocultar valores"} onClick={() => store.run((s) => ({ ...s, settings: { ...s.settings, hideValues: !hide } }))}>{hide ? <LuEyeOff /> : <LuEye />}</IconButton>
+        </div>
+        {st.isDemo && (
+          <div className="demo-banner" role="status">
+            <span><b>Dados de exemplo.</b> Nada aqui é real — é só para explorar.</span>
+            <button onClick={() => go("config")}>Começar do zero</button>
+          </div>
+        )}
+        <SetupGuide />
+        {page}
+      </main>
+
+      <nav className="bottom only-m" aria-label="Atalhos">
+        {NAV.slice(0, 2).map((n) => <button key={n.page} className={route.page === n.page ? "on" : ""} onClick={() => go(n.page)}>{n.icon}<span>{n.page === "inicio" ? "Início" : n.label}</span></button>)}
+        <button className="fab" aria-label="Novo lançamento" onClick={add}><LuPlus size={26} /></button>
+        {NAV.slice(3, 5).map((n) => <button key={n.page} className={route.page === n.page ? "on" : ""} onClick={() => go(n.page)}>{n.icon}<span>{n.page === "fluxo" ? "Fluxo" : n.label}</span></button>)}
+      </nav>
+      {route.page !== "importar" && <button className="fab-d" aria-label="Novo lançamento (atalho: N)" title="Novo lançamento (N)" onClick={add}><LuPlus size={26} /></button>}
+
+      {ui.txForm && <TxForm key={ui.txForm.txId ?? "new"} />}
+      {ui.pay && <PayForm />}
+      <Toasts />
+    </div>
+  );
+}
+
+function Toasts() {
+  const { toasts, dismiss, undo } = useStore();
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.tone}`}>
+          <span>{t.text}</span>
+          {t.undo && <button onClick={() => undo(t)}><LuUndo2 /> Desfazer</button>}
+          <IconButton label="Fechar aviso" onClick={() => dismiss(t.id)}><LuX /></IconButton>
+        </div>
+      ))}
+    </div>
+  );
+}

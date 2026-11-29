@@ -1,0 +1,655 @@
+/**
+ * Ações = funções puras (estado antigo + entrada) -> estado novo.
+ * Toda validação financeira acontece AQUI, antes de qualquer coisa ser salva.
+ * Se algo estiver errado, a ação lança um Error com mensagem em português,
+ * e a interface mostra essa mensagem sem alterar nada.
+ */
+import type { Account, AppState, Budget, Card, Goal, GoalEntry, Category, Cents, ISODate, MonthKey, Recurrence, Transaction, TxKind, TxStatus } from "../domain/types";
+import { occurrenceTx, syncRecurrences } from "../domain/recurrence";
+import { goalSaved } from "../domain/goals";
+import { findInstallmentGroup, type ImportRow, type ImportTarget } from "../domain/importers/plan";
+import { accountEffect as accountEffectOf } from "../domain/ledger";
+import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
+import { addMonthsToKey } from "../domain/dates";
+import { uid } from "./defaults";
+
+export class ValidationError extends Error {}
+function fail(msg: string): never {
+  throw new ValidationError(msg);
+}
+
+const now = () => new Date().toISOString();
+
+function assertAmount(v: Cents) {
+  if (!Number.isInteger(v) || v <= 0) fail("Informe um valor maior que zero.");
+  if (v > 100_000_000_00) fail("Valor alto demais — confira se digitou certo.");
+}
+
+const accountExists = (s: AppState, id: string | null) => !!id && s.accounts.some((a) => a.id === id);
+const cardOf = (s: AppState, id: string) => s.cards.find((c) => c.id === id) ?? fail("Cartão não encontrado.");
+
+// ---------------------------------------------------------------- lançamentos em conta
+
+export interface TxInput {
+  kind: Extract<TxKind, "income" | "expense" | "transfer">;
+  description: string;
+  amount: Cents;
+  date: ISODate;
+  dueDate: ISODate | null;
+  status: TxStatus;
+  accountId: string | null;
+  toAccountId: string | null;
+  categoryId: string | null;
+  paymentMethod: string;
+  notes: string;
+  tags: string[];
+}
+
+export function saveTransaction(s: AppState, input: TxInput, editingId?: string): AppState {
+  assertAmount(input.amount);
+  if (!input.date) fail("Informe a data.");
+  if (!accountExists(s, input.accountId)) fail(input.kind === "transfer" ? "Escolha a conta de origem." : "Escolha a conta.");
+  if (input.kind === "transfer") {
+    if (!accountExists(s, input.toAccountId)) fail("Escolha a conta de destino.");
+    if (input.toAccountId === input.accountId) fail("Origem e destino precisam ser contas diferentes.");
+  }
+  const description = input.description.trim() || (input.kind === "transfer" ? "Transferência" : input.kind === "income" ? "Receita" : "Despesa");
+  const prev = editingId ? s.transactions.find((t) => t.id === editingId) : undefined;
+  if (editingId && !prev) fail("Lançamento não encontrado.");
+  const tx: Transaction = {
+    id: prev?.id ?? uid(),
+    kind: input.kind,
+    description,
+    amount: input.amount,
+    date: input.date,
+    dueDate: input.status === "paid" ? input.dueDate : input.dueDate ?? input.date,
+    status: input.status,
+    paidAt: input.status === "paid" ? prev?.paidAt ?? input.date : null,
+    accountId: input.accountId,
+    toAccountId: input.kind === "transfer" ? input.toAccountId : null,
+    cardId: null,
+    invoice: null,
+    categoryId: input.kind === "transfer" ? null : input.categoryId,
+    paymentMethod: input.paymentMethod,
+    notes: input.notes,
+    tags: input.tags,
+    installment: null,
+    recurrence: prev?.recurrence ?? null, // editar uma ocorrência mantém o vínculo (evita duplicar)
+    createdAt: prev?.createdAt ?? now(),
+  };
+  const transactions = prev ? s.transactions.map((t) => (t.id === prev.id ? tx : t)) : [...s.transactions, tx];
+  return { ...s, transactions };
+}
+
+export function setPaid(s: AppState, id: string, paid: boolean, date: ISODate): AppState {
+  return {
+    ...s,
+    transactions: s.transactions.map((t) =>
+      t.id !== id || t.cardId ? t : { ...t, status: paid ? "paid" : "pending", paidAt: paid ? date : null, dueDate: t.dueDate ?? t.date }),
+  };
+}
+
+// ---------------------------------------------------------------- compras no cartão
+
+export interface CardPurchaseInput {
+  description: string;
+  amount: Cents; // valor TOTAL da compra
+  date: ISODate;
+  installments: number;
+  cardId: string;
+  categoryId: string | null;
+  notes: string;
+  tags: string[];
+  firstInvoice: MonthKey | null; // null = calculado pela data e fechamento
+}
+
+/** Cria (ou recria, ao editar) todas as parcelas de uma compra. */
+export function saveCardPurchase(s: AppState, input: CardPurchaseInput, editingGroupId?: string): AppState {
+  assertAmount(input.amount);
+  if (!input.date) fail("Informe a data da compra.");
+  const card = cardOf(s, input.cardId);
+  if (!Number.isInteger(input.installments) || input.installments < 1 || input.installments > 48) fail("Parcelas: escolha entre 1 e 48.");
+  if (input.amount < input.installments) fail("Valor pequeno demais para esse número de parcelas.");
+
+  const groupId = editingGroupId ?? uid();
+  const old = editingGroupId ? s.transactions.filter((t) => t.installment?.groupId === editingGroupId || t.id === editingGroupId) : [];
+  if (editingGroupId && old.length === 0) fail("Compra não encontrada.");
+
+  let plan = planInstallments(card, input.amount, input.installments, input.date);
+  if (input.firstInvoice && input.firstInvoice !== plan[0].invoice) {
+    const shift = input.firstInvoice;
+    plan = plan.map((p, i) => ({ ...p, invoice: addMonthsToKey(shift, i) }));
+  }
+  const description = input.description.trim() || "Compra no cartão";
+  const createdAt = old[0]?.createdAt ?? now();
+  const items: Transaction[] = plan.map((p) => ({
+    id: uid(),
+    kind: "expense",
+    description,
+    amount: p.amount,
+    date: input.date,
+    dueDate: null,
+    status: "paid",
+    paidAt: null,
+    accountId: null,
+    toAccountId: null,
+    cardId: card.id,
+    invoice: p.invoice,
+    categoryId: input.categoryId,
+    paymentMethod: "Crédito",
+    notes: input.notes,
+    tags: input.tags,
+    installment: input.installments > 1 ? { groupId, number: p.number, total: p.total, purchaseTotal: input.amount } : null,
+    createdAt,
+  }));
+  if (input.installments === 1 && editingGroupId && old.length === 1) {
+    items[0].id = old[0].id;
+    items[0].recurrence = old[0].recurrence ?? null; // assinatura no cartão editada continua vinculada
+  }
+
+  const oldIds = new Set(old.map((t) => t.id));
+  // Ultrapassar o limite não é bloqueado (alguns cartões permitem);
+  // a interface mostra o limite disponível negativo em destaque.
+  const transactions = [...s.transactions.filter((t) => !oldIds.has(t.id)), ...items];
+  return { ...s, transactions };
+}
+
+/** Todas as parcelas da mesma compra (ou o próprio item, se for à vista). */
+export function purchaseItems(s: AppState, t: Transaction): Transaction[] {
+  return t.installment ? s.transactions.filter((x) => x.installment?.groupId === t.installment!.groupId) : [t];
+}
+
+/** Cancelar compra: remove todas as parcelas. Libera o limite inteiro. */
+export function cancelPurchase(s: AppState, txId: string): AppState {
+  const t = s.transactions.find((x) => x.id === txId) ?? fail("Compra não encontrada.");
+  if (t.recurrence) return deleteTransaction(s, t.id); // assinatura no cartão: some só esta cobrança
+  const ids = new Set(purchaseItems(s, t).map((x) => x.id));
+  return { ...s, transactions: s.transactions.filter((x) => !ids.has(x.id)) };
+}
+
+/** Estorno: crédito na fatura atual (na data do estorno). Reduz fatura e devolve limite. */
+export function refundPurchase(s: AppState, txId: string, amount: Cents, date: ISODate): AppState {
+  assertAmount(amount);
+  const t = s.transactions.find((x) => x.id === txId) ?? fail("Compra não encontrada.");
+  if (!t.cardId) fail("Estorno só se aplica a compras no cartão.");
+  const total = t.installment?.purchaseTotal ?? t.amount;
+  const already = s.transactions
+    .filter((x) => x.kind === "refund" && x.refundOf === (t.installment?.groupId ?? t.id))
+    .reduce((a, x) => a + x.amount, 0);
+  if (amount + already > total) fail("O estorno não pode ser maior que o valor da compra.");
+  const card = cardOf(s, t.cardId);
+  const refund: Transaction = {
+    ...t,
+    id: uid(),
+    kind: "refund",
+    description: `Estorno: ${t.description}`,
+    amount,
+    date,
+    invoice: invoiceForPurchase(card, date),
+    installment: null,
+    refundOf: t.installment?.groupId ?? t.id,
+    notes: "",
+    createdAt: now(),
+  };
+  return { ...s, transactions: [...s.transactions, refund] };
+}
+
+/** Antecipar: traz todas as parcelas futuras para a fatura atual. */
+export function anticipateInstallments(s: AppState, txId: string, today: ISODate): AppState {
+  const t = s.transactions.find((x) => x.id === txId) ?? fail("Compra não encontrada.");
+  if (!t.installment || !t.cardId) fail("Só compras parceladas podem ser antecipadas.");
+  const card = cardOf(s, t.cardId);
+  const cur = currentInvoice(card, today);
+  const ids = new Set(purchaseItems(s, t).filter((x) => x.invoice! > cur).map((x) => x.id));
+  if (ids.size === 0) fail("Não há parcelas futuras para antecipar.");
+  return { ...s, transactions: s.transactions.map((x) => (ids.has(x.id) ? { ...x, invoice: cur, notes: x.notes || "Parcela antecipada" } : x)) };
+}
+
+// ---------------------------------------------------------------- fatura
+
+export interface InvoicePaymentInput {
+  cardId: string;
+  invoice: MonthKey;
+  amount: Cents;
+  accountId: string;
+  date: ISODate;
+}
+
+/**
+ * Pagamento de fatura é um movimento conta -> cartão. Ele:
+ *  - reduz o saldo da conta pagadora
+ *  - reduz o restante da fatura e libera limite
+ *  - NÃO aparece como despesa nos relatórios (as compras já são as despesas)
+ */
+export function payInvoice(s: AppState, input: InvoicePaymentInput, today: ISODate): AppState {
+  assertAmount(input.amount);
+  const card = cardOf(s, input.cardId);
+  if (!accountExists(s, input.accountId)) fail("Escolha a conta usada para pagar.");
+  const inv = summarizeInvoice(card, input.invoice, s.transactions, today);
+  if (inv.remaining <= 0) fail("Essa fatura não tem valor em aberto.");
+  if (input.amount > inv.remaining) fail(`O pagamento é maior que o restante da fatura.`);
+  const pay: Transaction = {
+    id: uid(),
+    kind: "card_payment",
+    description: `Pagamento fatura ${card.nickname || card.name}`,
+    amount: input.amount,
+    date: input.date,
+    dueDate: inv.dueDate,
+    status: "paid",
+    paidAt: input.date,
+    accountId: input.accountId,
+    toAccountId: null,
+    cardId: card.id,
+    invoice: input.invoice,
+    categoryId: null,
+    paymentMethod: "Pagamento de fatura",
+    notes: "",
+    tags: [],
+    installment: null,
+    createdAt: now(),
+  };
+  return { ...s, transactions: [...s.transactions, pay] };
+}
+
+// ---------------------------------------------------------------- genéricos
+
+export function deleteTransaction(s: AppState, id: string): AppState {
+  // transferência criada por um aporte/retirada de meta: o registro da meta sai junto
+  const goal = s.goals.find((g) => g.entries.some((e) => e.txId === id));
+  if (goal) return deleteGoalEntry(s, goal.id, goal.entries.find((e) => e.txId === id)!.id);
+  const t = s.transactions.find((x) => x.id === id);
+  // ocorrência de recorrência excluída não deve ser gerada de novo
+  const recurrences = t?.recurrence
+    ? s.recurrences.map((r) => (r.id === t.recurrence!.id ? { ...r, skipped: [...r.skipped, t.recurrence!.date] } : r))
+    : s.recurrences;
+  return { ...s, recurrences, transactions: s.transactions.filter((x) => x.id !== id) };
+}
+
+export function duplicateTransaction(s: AppState, id: string): AppState {
+  const t = s.transactions.find((x) => x.id === id) ?? fail("Lançamento não encontrado.");
+  if (t.cardId && (t.kind === "expense")) {
+    const total = t.installment?.purchaseTotal ?? t.amount;
+    return saveCardPurchase(s, {
+      description: t.description, amount: total, date: t.date, installments: t.installment?.total ?? 1,
+      cardId: t.cardId, categoryId: t.categoryId, notes: t.notes, tags: t.tags, firstInvoice: null,
+    });
+  }
+  if (t.kind === "card_payment" || t.kind === "refund") fail("Pagamentos de fatura e estornos não podem ser duplicados.");
+  const copy: Transaction = { ...t, id: uid(), description: `${t.description} (cópia)`, recurrence: null, createdAt: now() };
+  return { ...s, transactions: [...s.transactions, copy] };
+}
+
+// ---------------------------------------------------------------- contas
+
+export function saveAccount(s: AppState, a: Omit<Account, "id"> & { id?: string }): AppState {
+  if (!a.name.trim()) fail("Dê um nome para a conta.");
+  if (!Number.isInteger(a.initialBalance)) fail("Saldo inicial inválido.");
+  const acc: Account = { ...a, name: a.name.trim(), id: a.id ?? uid() };
+  const exists = s.accounts.some((x) => x.id === acc.id);
+  return { ...s, accounts: exists ? s.accounts.map((x) => (x.id === acc.id ? acc : x)) : [...s.accounts, acc] };
+}
+
+export function deleteAccount(s: AppState, id: string): AppState {
+  const used = s.transactions.some((t) => t.accountId === id || t.toAccountId === id);
+  if (used) fail("Essa conta tem movimentações. Arquive-a em vez de excluir, para não quebrar o histórico.");
+  if (s.cards.some((c) => c.paymentAccountId === id)) fail("Um cartão usa essa conta para pagar a fatura. Troque a conta do cartão primeiro.");
+  return { ...s, accounts: s.accounts.filter((a) => a.id !== id) };
+}
+
+// ---------------------------------------------------------------- cartões
+
+export function saveCard(s: AppState, c: Omit<Card, "id"> & { id?: string }): AppState {
+  if (!c.name.trim()) fail("Dê um nome para o cartão.");
+  if (!Number.isInteger(c.limit) || c.limit < 0) fail("Limite inválido.");
+  for (const [d, label] of [[c.closingDay, "fechamento"], [c.dueDay, "vencimento"]] as const)
+    if (!Number.isInteger(d) || d < 1 || d > 31) fail(`Dia de ${label} deve estar entre 1 e 31.`);
+  if (c.closingDay === c.dueDay) fail("Fechamento e vencimento não podem ser no mesmo dia.");
+  const card: Card = { ...c, name: c.name.trim(), id: c.id ?? uid() };
+  const prev = s.cards.find((x) => x.id === card.id);
+  // Se o ciclo mudar, compras já registradas continuam nas faturas onde estão;
+  // só as novas usam o ciclo novo.
+  return { ...s, cards: prev ? s.cards.map((x) => (x.id === card.id ? card : x)) : [...s.cards, card] };
+}
+
+export function deleteCard(s: AppState, id: string): AppState {
+  if (s.transactions.some((t) => t.cardId === id)) fail("Esse cartão tem compras registradas. Arquive-o em vez de excluir.");
+  return { ...s, cards: s.cards.filter((c) => c.id !== id) };
+}
+
+// ---------------------------------------------------------------- categorias
+
+export function saveCategory(s: AppState, c: Omit<Category, "id" | "order"> & { id?: string; order?: number }): AppState {
+  if (!c.name.trim()) fail("Dê um nome para a categoria.");
+  if (c.parentId) {
+    const parent = s.categories.find((x) => x.id === c.parentId);
+    if (!parent) fail("Categoria-mãe não encontrada.");
+    if (parent!.parentId) fail("Subcategorias têm só um nível.");
+    if (parent!.kind !== c.kind) fail("A subcategoria precisa ser do mesmo tipo da categoria-mãe.");
+    if (c.id && c.id === c.parentId) fail("Uma categoria não pode ser mãe dela mesma.");
+  }
+  const siblings = s.categories.filter((x) => x.parentId === c.parentId && x.kind === c.kind);
+  const cat: Category = { ...c, name: c.name.trim(), id: c.id ?? uid(), order: c.order ?? siblings.length };
+  const exists = s.categories.some((x) => x.id === cat.id);
+  let categories = exists ? s.categories.map((x) => (x.id === cat.id ? cat : x)) : [...s.categories, cat];
+  // se mudou o tipo de uma categoria-mãe, as filhas acompanham
+  categories = categories.map((x) => (x.parentId === cat.id ? { ...x, kind: cat.kind } : x));
+  return { ...s, categories };
+}
+
+export function moveCategory(s: AppState, id: string, dir: -1 | 1): AppState {
+  const c = s.categories.find((x) => x.id === id);
+  if (!c) return s;
+  const sib = s.categories.filter((x) => x.parentId === c.parentId && x.kind === c.kind).sort((a, b) => a.order - b.order);
+  const i = sib.findIndex((x) => x.id === id);
+  const j = i + dir;
+  if (j < 0 || j >= sib.length) return s;
+  [sib[i], sib[j]] = [sib[j], sib[i]];
+  const order = new Map(sib.map((x, k) => [x.id, k]));
+  return { ...s, categories: s.categories.map((x) => (order.has(x.id) ? { ...x, order: order.get(x.id)! } : x)) };
+}
+
+/** Exclui categoria (e subcategorias). Lançamentos que a usam vão para `reassignTo` (ou ficam sem categoria). */
+export function deleteCategory(s: AppState, id: string, reassignTo: string | null): AppState {
+  const ids = new Set([id, ...s.categories.filter((c) => c.parentId === id).map((c) => c.id)]);
+  if (reassignTo && ids.has(reassignTo)) fail("Escolha outra categoria para receber os lançamentos.");
+  return {
+    ...s,
+    categories: s.categories.filter((c) => !ids.has(c.id)),
+    budgets: s.budgets.filter((b) => !ids.has(b.categoryId)),
+    transactions: s.transactions.map((t) => (t.categoryId && ids.has(t.categoryId) ? { ...t, categoryId: reassignTo } : t)),
+  };
+}
+
+export const countCategoryUse = (s: AppState, id: string) => {
+  const ids = new Set([id, ...s.categories.filter((c) => c.parentId === id).map((c) => c.id)]);
+  return s.transactions.filter((t) => t.categoryId && ids.has(t.categoryId)).length;
+};
+
+// ---------------------------------------------------------------- recorrências
+
+export type RecurrenceInput = Omit<Recurrence, "id" | "skipped" | "createdAt" | "since"> & {
+  id?: string;
+  /** Cobranças anteriores a hoje: registrar como pagas (true) ou ignorar (false). */
+  backfillPaid?: boolean;
+  /** Ao criar pelo formulário de lançamento: gerar a partir da própria data inicial. */
+  includeStart?: boolean;
+};
+
+/** Remove ocorrências ainda não realizadas a partir de `from` (para regenerar com os dados novos). */
+function dropFuture(s: AppState, recId: string, from: ISODate): AppState {
+  return {
+    ...s,
+    transactions: s.transactions.filter((t) => !(t.recurrence?.id === recId && t.recurrence.date >= from && (t.cardId ? true : t.status !== "paid"))),
+  };
+}
+
+export function saveRecurrence(s: AppState, input: RecurrenceInput, today: ISODate): AppState {
+  if (!input.name.trim()) fail("Dê um nome para a recorrência.");
+  assertAmount(input.amount);
+  if (!input.startDate) fail("Informe a data da primeira cobrança.");
+  if (input.endDate && input.endDate < input.startDate) fail("A data final precisa ser depois da primeira cobrança.");
+  if (input.cardId) {
+    if (input.kind !== "expense") fail("Só despesas podem ser cobradas no cartão.");
+    cardOf(s, input.cardId);
+  } else if (!accountExists(s, input.accountId)) fail("Escolha a conta.");
+  if (input.frequency === "custom") {
+    const e = input.custom?.every ?? 0;
+    if (!Number.isInteger(e) || e < 1 || e > 365) fail("Intervalo personalizado inválido.");
+  }
+
+  const prev = input.id ? s.recurrences.find((r) => r.id === input.id) : undefined;
+  if (input.id && !prev) fail("Recorrência não encontrada.");
+  const since = prev
+    ? prev.since
+    : input.backfillPaid || input.includeStart
+      ? input.startDate
+      : input.startDate >= today ? input.startDate : today;
+  const { backfillPaid, includeStart, ...rest } = input;
+  void includeStart;
+  const rec: Recurrence = {
+    ...rest,
+    name: input.name.trim(),
+    id: prev?.id ?? uid(),
+    custom: input.frequency === "custom" ? input.custom : null,
+    accountId: input.cardId ? null : input.accountId,
+    since,
+    skipped: prev?.skipped ?? [],
+    createdAt: prev?.createdAt ?? now(),
+  };
+
+  let next: AppState = { ...s, recurrences: prev ? s.recurrences.map((r) => (r.id === rec.id ? rec : r)) : [...s.recurrences, rec] };
+  // Editar muda só o que ainda não aconteceu: ocorrências futuras não pagas são refeitas
+  if (prev) next = dropFuture(next, rec.id, today);
+  next = syncRecurrences(next, today, uid);
+  if (backfillPaid) {
+    next = {
+      ...next,
+      transactions: next.transactions.map((t) =>
+        t.recurrence?.id === rec.id && !t.cardId && t.status !== "paid" && t.recurrence.date < today ? { ...t, status: "paid", paidAt: t.recurrence.date } : t),
+    };
+  }
+  return next;
+}
+
+export function setRecurrenceActive(s: AppState, id: string, active: boolean, today: ISODate): AppState {
+  const r = s.recurrences.find((x) => x.id === id) ?? fail("Recorrência não encontrada.");
+  // Pausar remove cobranças futuras ainda não pagas. Reativar não gera as do período pausado.
+  let next: AppState = { ...s, recurrences: s.recurrences.map((x) => (x.id === id ? { ...x, active, since: active && !r.active ? (today > x.since ? today : x.since) : x.since } : x)) };
+  if (!active) next = dropFuture(next, id, today); // cobranças de hoje em diante, não pagas, saem
+  return next;
+}
+
+/** Exclui a regra. Lançamentos já pagos continuam no histórico; os pendentes de hoje em diante saem. */
+export function deleteRecurrence(s: AppState, id: string, today: ISODate): AppState {
+  const next = dropFuture(s, id, today);
+  return { ...next, recurrences: next.recurrences.filter((r) => r.id !== id) };
+}
+
+/** "Paguei" numa ocorrência que ainda era virtual (mês seguinte): cria e já marca como paga. */
+export function payOccurrence(s: AppState, recId: string, date: ISODate, today: ISODate): AppState {
+  const r = s.recurrences.find((x) => x.id === recId) ?? fail("Recorrência não encontrada.");
+  const existing = s.transactions.find((t) => t.recurrence?.id === recId && t.recurrence.date === date);
+  if (existing) return setPaid(s, existing.id, true, today);
+  const t = occurrenceTx(s, r, date, uid(), now()) ?? fail("A conta ou cartão desta recorrência não existe mais.");
+  const paid = t.cardId ? t : { ...t, status: "paid" as const, paidAt: today };
+  return { ...s, transactions: [...s.transactions, paid] };
+}
+
+// ---------------------------------------------------------------- orçamentos
+
+/** Define (ou remove, com amount = null) o limite de uma categoria num mês. `repeatMonths` aplica também aos meses seguintes que ainda não têm limite para ela. */
+export function setBudget(s: AppState, month: MonthKey, categoryId: string, amount: Cents | null, repeatMonths = 0): AppState {
+  const cat = s.categories.find((c) => c.id === categoryId);
+  if (!cat) fail("Categoria não encontrada.");
+  if (cat!.kind !== "expense") fail("Orçamento é só para categorias de despesa.");
+  if (cat!.parentId) fail("Use a categoria principal — os gastos das subcategorias já entram nela.");
+  if (amount !== null) assertAmount(amount);
+  let budgets = s.budgets.filter((b) => !(b.month === month && b.categoryId === categoryId));
+  if (amount !== null) {
+    budgets.push({ id: uid(), month, categoryId, amount });
+    for (let i = 1; i <= repeatMonths; i++) {
+      const mk = addMonthsToKey(month, i);
+      if (!budgets.some((b) => b.month === mk && b.categoryId === categoryId)) budgets.push({ id: uid(), month: mk, categoryId, amount });
+    }
+  }
+  return { ...s, budgets };
+}
+
+/** Copia os limites de um mês para outro. Não sobrescreve o que já existe no destino. */
+export function copyBudgets(s: AppState, from: MonthKey, to: MonthKey): AppState {
+  const src = s.budgets.filter((b) => b.month === from);
+  if (!src.length) fail("O mês de origem não tem orçamentos.");
+  const have = new Set(s.budgets.filter((b) => b.month === to).map((b) => b.categoryId));
+  const add: Budget[] = src.filter((b) => !have.has(b.categoryId)).map((b) => ({ ...b, id: uid(), month: to }));
+  if (!add.length) fail("Esse mês já tem todos esses orçamentos.");
+  return { ...s, budgets: [...s.budgets, ...add] };
+}
+
+// ---------------------------------------------------------------- metas
+
+export type GoalInput = Omit<Goal, "id" | "entries" | "createdAt" | "archived"> & { id?: string; archived?: boolean };
+
+export function saveGoal(s: AppState, input: GoalInput, today: ISODate): AppState {
+  if (!input.name.trim()) fail("Dê um nome para a meta.");
+  assertAmount(input.target);
+  if (!Number.isInteger(input.initial) || input.initial < 0) fail("Valor inicial inválido.");
+  if (input.accountId && !accountExists(s, input.accountId)) fail("Conta não encontrada.");
+  const prev = input.id ? s.goals.find((g) => g.id === input.id) : undefined;
+  if (input.id && !prev) fail("Meta não encontrada.");
+  const goal: Goal = {
+    ...input,
+    name: input.name.trim(),
+    id: prev?.id ?? uid(),
+    entries: prev?.entries ?? [],
+    archived: input.archived ?? prev?.archived ?? false,
+    createdAt: prev?.createdAt ?? today,
+  };
+  if (goalSaved(goal) < 0) fail("Com esse valor inicial, o guardado ficaria negativo por causa das retiradas já feitas.");
+  return { ...s, goals: prev ? s.goals.map((g) => (g.id === goal.id ? goal : g)) : [...s.goals, goal] };
+}
+
+export interface GoalEntryInput {
+  kind: GoalEntry["kind"];
+  amount: Cents;
+  date: ISODate;
+  note: string;
+  /** Aporte: conta de onde o dinheiro sai. Retirada: conta para onde volta. null = só registrar, sem mover dinheiro. */
+  otherAccountId: string | null;
+}
+
+/**
+ * Aporte/retirada. Se a meta tem conta e foi escolhida outra conta, cria uma transferência real
+ * (aporte: outra → meta; retirada: meta → outra). Se não, é só um registro de quanto está separado.
+ */
+export function addGoalEntry(s: AppState, goalId: string, input: GoalEntryInput): AppState {
+  const g = s.goals.find((x) => x.id === goalId) ?? fail("Meta não encontrada.");
+  assertAmount(input.amount);
+  if (!input.date) fail("Informe a data.");
+  if (input.kind === "withdraw" && input.amount > goalSaved(g)) fail(`A retirada é maior que o guardado na meta (${(goalSaved(g) / 100).toFixed(2).replace(".", ",")}).`);
+  let next = s;
+  let txId: string | null = null;
+  if (input.otherAccountId && g.accountId && input.otherAccountId !== g.accountId) {
+    if (!accountExists(s, input.otherAccountId)) fail("Conta não encontrada.");
+    const before = new Set(s.transactions.map((t) => t.id));
+    next = saveTransaction(s, {
+      kind: "transfer",
+      description: input.kind === "deposit" ? `Aporte: ${g.name}` : `Retirada: ${g.name}`,
+      amount: input.amount, date: input.date, dueDate: null, status: "paid",
+      accountId: input.kind === "deposit" ? input.otherAccountId : g.accountId,
+      toAccountId: input.kind === "deposit" ? g.accountId : input.otherAccountId,
+      categoryId: null, paymentMethod: "Transferência", notes: input.note, tags: ["meta"],
+    });
+    txId = next.transactions.find((t) => !before.has(t.id))!.id;
+  }
+  const entry: GoalEntry = { id: uid(), kind: input.kind, amount: input.amount, date: input.date, note: input.note.trim(), txId };
+  return { ...next, goals: next.goals.map((x) => (x.id === goalId ? { ...x, entries: [...x.entries, entry] } : x)) };
+}
+
+/** Remove um aporte/retirada. A transferência criada junto também sai (para os saldos voltarem). */
+export function deleteGoalEntry(s: AppState, goalId: string, entryId: string): AppState {
+  const g = s.goals.find((x) => x.id === goalId) ?? fail("Meta não encontrada.");
+  const e = g.entries.find((x) => x.id === entryId) ?? fail("Registro não encontrado.");
+  const entries = g.entries.filter((x) => x.id !== entryId);
+  if (goalSaved({ ...g, entries }) < 0) fail("Sem esse aporte, o guardado ficaria negativo. Exclua antes a retirada.");
+  return {
+    ...s,
+    goals: s.goals.map((x) => (x.id === goalId ? { ...x, entries } : x)),
+    transactions: e.txId ? s.transactions.filter((t) => t.id !== e.txId) : s.transactions,
+  };
+}
+
+/** Exclui a meta. Transferências já feitas continuam (o dinheiro realmente se moveu). */
+export function deleteGoal(s: AppState, goalId: string): AppState {
+  return { ...s, goals: s.goals.filter((g) => g.id !== goalId) };
+}
+
+// ---------------------------------------------------------------- importação
+
+/**
+ * Aplica as linhas marcadas de um plano de importação.
+ * Cada lançamento criado guarda a importKey da linha — reimportar o mesmo arquivo não duplica.
+ */
+export function applyImport(s: AppState, target: ImportTarget, rows: ImportRow[], today: ISODate): { state: AppState; created: number; matched: number } {
+  let next = s;
+  let created = 0, matched = 0;
+  const add = (t: Omit<Transaction, "id" | "createdAt" | "paymentMethod" | "notes" | "tags" | "installment" | "toAccountId" | "dueDate" | "paidAt"> & Partial<Transaction>) => {
+    const tx: Transaction = {
+      id: uid(), createdAt: now(), paymentMethod: "Importado", notes: "", tags: ["importado"], installment: null,
+      toAccountId: null, dueDate: null, paidAt: t.status === "paid" && !t.cardId ? t.date : null, ...t,
+    } as Transaction;
+    next = { ...next, transactions: [...next.transactions, tx] };
+    created++;
+  };
+  for (const r of rows) {
+    if (!r.include || r.action === "skip") continue;
+    const amount = Math.abs(r.amount);
+    if (!amount) continue;
+    const label = r.label.trim() || r.description;
+    if (target.kind === "account") {
+      const acc = target.accountId;
+      if (!accountExists(next, acc)) fail("Conta de destino não encontrada.");
+      if (r.action === "match" && r.matchTxId) {
+        next = setPaid(next, r.matchTxId, true, r.date);
+        next = { ...next, transactions: next.transactions.map((t) => (t.id === r.matchTxId ? { ...t, importKey: r.key } : t)) };
+        matched++;
+      } else if (r.action === "income" || r.action === "expense") {
+        add({ kind: r.action, description: label, amount, date: r.date, status: "paid", accountId: acc, cardId: null, invoice: null, categoryId: r.categoryId, importKey: r.key });
+      } else if (r.action === "transfer") {
+        if (!r.toAccountId || r.toAccountId === acc) fail(`Linha ${r.line}: escolha a outra conta da transferência.`);
+        const out = r.amount < 0;
+        add({ kind: "transfer", description: label, amount, date: r.date, status: "paid", accountId: out ? acc : r.toAccountId, toAccountId: out ? r.toAccountId : acc, cardId: null, invoice: null, categoryId: null, importKey: r.key });
+      } else if (r.action === "card_payment") {
+        if (!r.cardId || !r.invoice) fail(`Linha ${r.line}: escolha o cartão e a fatura paga.`);
+        add({ kind: "card_payment", description: label, amount, date: r.date, status: "paid", accountId: acc, cardId: r.cardId, invoice: r.invoice, categoryId: null, importKey: r.key, paymentMethod: "Pagamento de fatura" });
+      }
+    } else {
+      const card = cardOf(next, target.cardId);
+      const invoice = r.invoice ?? invoiceForPurchase(card, r.date);
+      if (r.action === "refund") {
+        add({ kind: "refund", description: label, amount, date: r.date, status: "paid", accountId: null, cardId: card.id, invoice, categoryId: r.categoryId, importKey: r.key });
+      } else if (r.action === "purchase" && r.installment) {
+        const { number, total } = r.installment;
+        const group = findInstallmentGroup(next, card.id, label, amount, total);
+        if (group) {
+          if (group.some((t) => t.installment!.number === number)) continue;
+          const g = group[0].installment!;
+          add({ kind: "expense", description: group[0].description, amount, date: r.date, status: "paid", accountId: null, cardId: card.id, invoice, categoryId: r.categoryId ?? group[0].categoryId, importKey: r.key, installment: { ...g, number } });
+        } else {
+          // cria esta parcela e as próximas (as anteriores ficam nas faturas passadas que não foram importadas)
+          const groupId = uid();
+          for (let k = number; k <= total; k++) {
+            add({ kind: "expense", description: label, amount, date: r.date, status: "paid", accountId: null, cardId: card.id, invoice: addMonthsToKey(invoice, k - number),
+              categoryId: r.categoryId, importKey: k === number ? r.key : null, installment: { groupId, number: k, total, purchaseTotal: amount * total } });
+            if (k !== number) created--; // conta como uma compra só
+          }
+        }
+      } else if (r.action === "purchase") {
+        add({ kind: "expense", description: label, amount, date: r.date, status: "paid", accountId: null, cardId: card.id, invoice, categoryId: r.categoryId, importKey: r.key, paymentMethod: "Crédito" });
+      } else if (r.action === "match" && r.matchTxId) {
+        next = { ...next, transactions: next.transactions.map((t) => (t.id === r.matchTxId ? { ...t, importKey: r.key } : t)) };
+        matched++;
+      }
+    }
+  }
+  void today;
+  return { state: next, created, matched };
+}
+
+/** Saldo da conta numa data (só o que foi pago até lá). */
+export function balanceOn(s: AppState, accountId: string, date: ISODate): Cents {
+  const a = s.accounts.find((x) => x.id === accountId);
+  if (!a) return 0;
+  let b = a.initialBalance;
+  for (const t of s.transactions) {
+    if (t.status !== "paid" || (t.paidAt ?? t.date) > date) continue;
+    if (t.accountId === accountId || t.toAccountId === accountId) b += accountEffectOf(t, accountId);
+  }
+  return b;
+}
+
+/** Ajusta o saldo inicial para o saldo da conta bater com o banco numa data. */
+export function matchBankBalance(s: AppState, accountId: string, bankBalance: Cents, date: ISODate): AppState {
+  const diff = bankBalance - balanceOn(s, accountId, date);
+  if (!diff) return s;
+  return { ...s, accounts: s.accounts.map((a) => (a.id === accountId ? { ...a, initialBalance: a.initialBalance + diff } : a)) };
+}
