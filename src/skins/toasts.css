@@ -246,3 +246,77 @@
 
 /* sem nada comprometido, não sobra um fiapo de manteiga */
 [data-skin=toasts] .rib-comm[style*="width: 0%"] { display: none; }
+
+/* ---------- Contas: cada conta é uma fatia de pão ---------- */
+[data-skin=toasts] .acc-tile {
+  --ink: light-dark(#3b2414, #fbefd9);
+  --ink-2: light-dark(#4f3018, #e6cfab);
+  --ink-3: light-dark(#5a381d, #cdb08a);
+  color: var(--ink);
+  border: 5px solid var(--crust);
+  border-radius: 46% 46% 16px 16px / 46px 46px 16px 16px;
+  padding: 34px 18px 18px;
+  background:
+    radial-gradient(ellipse 55% 50% at 35% 65%, var(--toast-2), transparent 70%),
+    radial-gradient(circle at 20% 30%, var(--crumb) 1px, transparent 1.6px) 0 0 / 31px 29px,
+    var(--toast-1);
+  box-shadow: inset 0 0 0 1.5px var(--crust-dark), inset 0 0 18px rgb(150 80 20 / .22), 0 8px 18px rgb(90 50 20 / .2);
+  overflow: visible;
+  transition: transform .15s, box-shadow .15s;
+}
+[data-skin=toasts] .acc-tile::after {
+  /* a manteiga, um pouquinho torta */
+  right: auto;
+  top: 9px;
+  left: 50%;
+  width: 34px;
+  height: 18px;
+  border-radius: 6px;
+  transform: translateX(-50%) rotate(4deg);
+  background: linear-gradient(160deg, #fff6c4, #f4d566 60%, #e7bd3f);
+  box-shadow: inset 0 -2px 0 rgb(200 150 30 / .45), inset 1.5px 1.5px 0 rgb(255 255 255 / .7), 0 2px 4px rgb(120 80 10 / .3);
+}
+[data-skin=toasts] .acc-tile:hover { transform: translateY(-3px) rotate(-.6deg); border-color: var(--crust); }
+[data-skin=toasts] .acc-tile.on {
+  border-color: var(--crust);
+  box-shadow: inset 0 0 0 1.5px var(--crust-dark), 0 0 0 4px #3b5fb8, 0 0 0 7px var(--sheet-ring), 0 10px 22px rgb(90 50 20 / .25);
+}
+[data-skin=toasts] .acc-tile .badge { background: rgb(255 250 238 / .75); color: var(--label-ink); }
+
+/* ---------- Calendário: cada dia é uma torradinha; quanto mais sai, mais tostada ---------- */
+[data-skin=toasts] .cal-day {
+  --bread: light-dark(#f8e7c4, #34261a);
+  --burnt: light-dark(#8a4a1c, #b8682b);
+  --chip: light-dark(rgb(255 251 242 / .9), rgb(32 23 16 / .82));
+  border: 2.5px solid color-mix(in srgb, var(--crust-dark) calc(var(--heat, 0) * 70%), var(--crust));
+  border-radius: 40% 40% 9px 9px / 22px 22px 9px 9px;
+  padding: 9px 3px 6px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 60%, rgb(120 60 10 / calc(.08 + var(--heat, 0) * .25)), transparent 75%),
+    radial-gradient(circle at 30% 40%, var(--crumb) .8px, transparent 1.3px) 0 0 / 17px 15px,
+    color-mix(in srgb, var(--burnt) calc(var(--heat, 0) * 100%), var(--bread));
+  box-shadow: inset 0 0 8px rgb(120 60 10 / .18), 0 2px 5px rgb(90 50 20 / .15);
+}
+[data-skin=toasts] .cal-day:hover { border-color: var(--crust-dark); transform: translateY(-1px); }
+[data-skin=toasts] .cal-day.sel { border-color: #3b5fb8; box-shadow: 0 0 0 3px color-mix(in srgb, #3b5fb8 35%, transparent), 0 2px 5px rgb(90 50 20 / .15); }
+/* número e valores numa etiquetinha creme: legíveis em qualquer ponto de tostado */
+[data-skin=toasts] .cal-day:not(.today) .cd-n { background: var(--chip); color: var(--ink); box-shadow: 0 1px 2px rgb(90 50 20 / .2); }
+[data-skin=toasts] .cal-day.past:not(.today) .cd-n { color: var(--ink-2); }
+[data-skin=toasts] .cal-day.today .cd-n { background: #3b5fb8; color: #fff; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgb(30 40 90 / .4); }
+[data-skin=toasts] .cd-vals:not(:empty) { align-self: flex-start; max-width: 100%; background: var(--chip); border-radius: 6px; padding: 1px 2px; font-size: 10.5px; letter-spacing: -.02em; box-shadow: 0 1px 2px rgb(90 50 20 / .15); }
+[data-skin=toasts] .cd-dots { background: var(--chip); border-radius: 99px; padding: 2px 4px; align-self: flex-start; }
+[data-skin=toasts] .cd-dots:empty { display: none; }
+[data-skin=toasts] .heat-sw {
+  width: 44px;
+  height: 12px;
+  border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(90deg, light-dark(#f8e7c4, #34261a), light-dark(#8a4a1c, #b8682b));
+  outline: 1.5px solid var(--crust);
+}
+@media (max-width: 700px) {
+  [data-skin=toasts] .cal-day { border-width: 2px; border-radius: 40% 40% 7px 7px / 14px 14px 7px 7px; padding-top: 6px; }
+  [data-skin=toasts] .cd-dots { align-self: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-skin=toasts] :is(.acc-tile, .cal-day):hover { transform: none; }
+}
