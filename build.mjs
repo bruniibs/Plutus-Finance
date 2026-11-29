@@ -4,7 +4,7 @@
 //                              automático + servidor da API (reinicia sozinho ao mudar server/)
 import * as esbuild from "esbuild";
 import { spawn } from "node:child_process";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, cp } from "node:fs/promises";
 
 const serve = process.argv.includes("--serve");
 const options = {
@@ -32,6 +32,14 @@ async function writeHtml(inline) {
   }
   await mkdir("dist", { recursive: true });
   await writeFile("dist/index.html", html);
+  await copyPublic();
+}
+
+/** public/ -> dist/ (ícones, manifesto, service worker com a versão desta compilação). */
+async function copyPublic() {
+  await cp("public", "dist", { recursive: true });
+  const sw = await readFile("public/sw.js", "utf8");
+  await writeFile("dist/sw.js", sw.replace("__VERSION__", serve ? "dev" : new Date().toISOString()));
 }
 
 if (serve) {

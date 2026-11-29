@@ -4,6 +4,9 @@ import { StoreProvider } from "./store/store";
 import { UIProvider } from "./ui/ui";
 import { App } from "./ui/App";
 import "./styles.css";
+import { setupPWA } from "./ui/pwa";
+
+setupPWA();
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

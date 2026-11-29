@@ -50,7 +50,13 @@ Backup: Configurações → Seus dados → Baixar backup.
 
 Também há um `Dockerfile` para quem preferir outro serviço com Docker.
 
-## O que tem nesta versão (v0.8)
+## O que tem nesta versão (v0.9)
+
+- **App instalável (PWA)** (v0.9): instala na tela inicial do celular (Android pelo Chrome; iPhone pelo Safari →
+  Compartilhar → Adicionar à Tela de Início) e no computador (Chrome/Edge), com ícone e tela cheia. A tela do app fica
+  guardada no aparelho e abre na hora; enquanto o servidor gratuito acorda aparece "Acordando o servidor…".
+  Sem internet, o app abre e avisa. Dados financeiros nunca ficam no cache — só na conta, no servidor.
+  Versões novas são baixadas em segundo plano e valem na próxima abertura. Botão "Instalar o app" no menu e em Configurações.
 
 - **Contas de usuário e servidor** (v0.8): cadastro e login por e-mail e senha; dados guardados no servidor (SQLite),
   isolados por usuário e acessíveis de qualquer aparelho; salvamento automático com indicador (salvo / salvando / sem conexão);
@@ -137,6 +143,7 @@ src/
   store/    estado, ações validadas, sincronização com a API, dados de exemplo
   ui/       React: páginas, componentes, gráficos em SVG
 server/     API HTTP (node:http), autenticação, SQLite + testes
+public/     manifesto, ícones e service worker (copiados para dist/ no build)
 ```
 
 As regras financeiras rodam no navegador sobre um documento por usuário (`AppState`); o servidor guarda esse

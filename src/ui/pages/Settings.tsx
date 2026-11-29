@@ -9,6 +9,7 @@ import { Button, Field, IconButton, Panel, Segmented, Toggle } from "../componen
 import { downloadText, toCSV } from "../export";
 import { go } from "../router";
 import { AccountPanel } from "../components/AccountPanel";
+import { InstallPanel } from "../components/InstallPanel";
 
 export function Settings() {
   const { state, run, replace, notify, startEmpty } = useApp();
@@ -48,6 +49,8 @@ export function Settings() {
 
       <div className="set-grid">
         <AccountPanel />
+
+        <InstallPanel />
 
         <Panel title="Perfil e região">
           <div className="stackf">

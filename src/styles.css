@@ -414,7 +414,13 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .auth-card .seg > button { flex: 1; justify-content: center; }
 .auth-card .btn.full { margin: 4px 0 0; }
 .auth-err { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--out); background: color-mix(in srgb, var(--out) 10%, var(--surface)); }
-.auth.loading { place-items: center; animation: fade .6s ease-in-out infinite alternate; }
+.auth .loading { animation: fade .6s ease-in-out infinite alternate; }
+.wake { display: flex; gap: 10px; align-items: flex-start; color: var(--ink-2); font-size: 15px !important; }
+.wake svg { flex: none; margin-top: 3px; color: var(--accent); }
+.inst-ok { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 650; color: var(--in); }
+.inst-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--ink-2); }
+.inst-steps svg { vertical-align: -3px; color: var(--accent); }
+.nav-install { color: var(--accent); }
 .pw { position: relative; }
 .pw input { padding-right: 46px; }
 .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-3); border-radius: 10px; }

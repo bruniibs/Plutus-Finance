@@ -251,10 +251,12 @@ export function createApp(opts: AppOptions) {
     }
     try {
       const content = await readFile(file);
-      const isHtml = extname(file) === ".html";
+      // página, service worker e manifesto sempre conferidos com o servidor (é assim que atualizações chegam)
+      const alwaysCheck = [".html", ".webmanifest"].includes(extname(file)) || file.endsWith(sep + "sw.js");
       res.writeHead(200, {
         "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
-        "Cache-Control": isHtml ? "no-cache" : "public, max-age=3600",
+        "Cache-Control": alwaysCheck ? "no-cache" : "public, max-age=86400",
+        ...(file.endsWith(sep + "sw.js") ? { "Service-Worker-Allowed": "/" } : {}),
       });
       res.end(req.method === "HEAD" ? undefined : content);
     } catch {

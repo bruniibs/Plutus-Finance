@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { LuEye, LuEyeOff, LuLock, LuRefreshCw, LuWifiOff } from "react-icons/lu";
+import { LuEye, LuEyeOff, LuLoaderCircle, LuLock, LuRefreshCw, LuWifiOff } from "react-icons/lu";
 import { useStore } from "../../store/store";
 import { api, ApiError } from "../../store/api";
 import { Button, Field, Segmented } from "../components/kit";
@@ -72,5 +72,19 @@ export function Unreachable({ logo }: { logo: React.ReactNode }) {
 }
 
 export function Loading({ logo }: { logo: React.ReactNode }) {
-  return <div className="onb" aria-busy="true"><div className="onb-in auth loading">{logo}</div></div>;
+  // no plano gratuito o servidor dorme sem uso; a primeira resposta pode levar até um minuto
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 2500); return () => clearTimeout(t); }, []);
+  return (
+    <div className="onb" aria-busy="true">
+      <div className="onb-in auth">
+        <div className="loading">{logo}</div>
+        {slow && (
+          <p className="wake" role="status">
+            <LuLoaderCircle className="spin" /> Acordando o servidor… Quando o Plutus fica um tempo sem uso, a primeira abertura pode levar até um minuto.
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }

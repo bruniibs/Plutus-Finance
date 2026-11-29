@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
-  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut,
+  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload,
 } from "react-icons/lu";
 import { ACCENTS } from "../store/defaults";
 import { useStore } from "../store/store";
@@ -25,6 +25,7 @@ import { Goals } from "./pages/Goals";
 import { Reports } from "./pages/Reports";
 import { Import } from "./pages/Import";
 import { Loading, Login, Unreachable } from "./pages/Login";
+import { useAppUpdated, useInstall } from "./pwa";
 
 const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "inicio", label: "Visão geral", icon: <LuLayoutDashboard /> },
@@ -116,6 +117,9 @@ function SetupGuide() {
 
 export function App() {
   const store = useStore();
+  const install = useInstall();
+  const notify = store.notify;
+  useAppUpdated(useCallback(() => notify("Uma versão nova do Plutus foi baixada. Ela abre na próxima vez que você entrar."), [notify]));
   const ui = useUI();
   const route = useRoute();
   const [drawer, setDrawer] = useState(false);
@@ -169,6 +173,9 @@ export function App() {
 
         <div className="side-bottom">
           <SyncBadge />
+          {(install.canPrompt || install.iosManual) && (
+            <button className="nav nav-install" onClick={() => (install.canPrompt ? install.install() : go("config"))}><LuDownload /><span>Instalar o app</span></button>
+          )}
           <button className="nav" onClick={() => store.run((s) => ({ ...s, settings: { ...s.settings, hideValues: !hide } }))}>
             {hide ? <LuEyeOff /> : <LuEye />}<span>{hide ? "Mostrar valores" : "Ocultar valores"}</span>
           </button>
