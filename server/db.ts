@@ -1,55 +1,84 @@
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client, type InValue } from "@libsql/client";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 /**
- * Banco SQLite (node:sqlite, sem dependência nativa).
+ * Banco SQLite via libSQL: o mesmo código fala com um arquivo local (desenvolvimento)
+ * ou com um banco Turso na nuvem (produção gratuita, onde o servidor não tem disco).
  *
  * Os dados financeiros de cada usuário ficam num documento JSON único (`states.data`), com
  * número de versão para detectar gravações concorrentes (duas abas, dois aparelhos).
- * As regras financeiras continuam todas em src/domain e trabalham sobre esse documento;
- * normalizar em tabelas fica para quando houver consultas no servidor que precisem disso.
+ * As regras financeiras continuam todas em src/domain e trabalham sobre esse documento.
  */
-export type DB = DatabaseSync;
+export interface DB {
+  get<T>(sql: string, args?: InValue[]): Promise<T | undefined>;
+  all<T>(sql: string, args?: InValue[]): Promise<T[]>;
+  run(sql: string, args?: InValue[]): Promise<{ changes: number }>;
+  /** Vários comandos numa transação de escrita (tudo ou nada). */
+  batch(stmts: { sql: string; args?: InValue[] }[]): Promise<void>;
+  close(): void;
+}
 
-const MIGRATIONS: string[] = [
-  `CREATE TABLE users (
-     id TEXT PRIMARY KEY,
-     email TEXT NOT NULL UNIQUE,
-     password_hash TEXT NOT NULL,
-     created_at TEXT NOT NULL
-   );
-   CREATE TABLE sessions (
-     token_hash TEXT PRIMARY KEY,
-     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-     created_at TEXT NOT NULL,
-     expires_at TEXT NOT NULL
-   );
-   CREATE INDEX sessions_user ON sessions(user_id);
-   CREATE TABLE states (
-     user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-     data TEXT,
-     version INTEGER NOT NULL,
-     updated_at TEXT NOT NULL
-   );`,
+/** Cada migração é uma lista de comandos; idempotentes para bancos criados por versões anteriores. */
+const MIGRATIONS: string[][] = [
+  [
+    `CREATE TABLE IF NOT EXISTS users (
+       id TEXT PRIMARY KEY,
+       email TEXT NOT NULL UNIQUE,
+       password_hash TEXT NOT NULL,
+       created_at TEXT NOT NULL
+     )`,
+    `CREATE TABLE IF NOT EXISTS sessions (
+       token_hash TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       created_at TEXT NOT NULL,
+       expires_at TEXT NOT NULL
+     )`,
+    `CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+    `CREATE TABLE IF NOT EXISTS states (
+       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+       data TEXT,
+       version INTEGER NOT NULL,
+       updated_at TEXT NOT NULL
+     )`,
+  ],
 ];
 
-export function openDb(path: string): DB {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
-  if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL;");
-  const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
-  for (let v = user_version; v < MIGRATIONS.length; v++) {
-    db.exec("BEGIN");
-    try {
-      db.exec(MIGRATIONS[v]);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-      db.exec("COMMIT");
-    } catch (e) {
-      db.exec("ROLLBACK");
-      throw e;
-    }
+/** Aceita caminho de arquivo ("data/plutus.db"), ":memory:" ou URL do Turso ("libsql://…"). */
+function toUrl(location: string) {
+  if (location === ":memory:" || /^[a-z]+:/i.test(location) && !/^[a-z]:[\\/]/i.test(location)) return location;
+  mkdirSync(dirname(location), { recursive: true });
+  return "file:" + location.replace(/\\/g, "/");
+}
+
+export async function openDb(location: string, authToken?: string): Promise<DB> {
+  const client: Client = createClient({ url: toUrl(location), authToken });
+  const db: DB = {
+    async get<T>(sql: string, args: InValue[] = []) {
+      const r = await client.execute({ sql, args });
+      return r.rows[0] as unknown as T | undefined;
+    },
+    async all<T>(sql: string, args: InValue[] = []) {
+      const r = await client.execute({ sql, args });
+      return r.rows as unknown as T[];
+    },
+    async run(sql: string, args: InValue[] = []) {
+      const r = await client.execute({ sql, args });
+      return { changes: r.rowsAffected };
+    },
+    async batch(stmts) {
+      await client.batch(stmts.map((s) => ({ sql: s.sql, args: s.args ?? [] })), "write");
+    },
+    close: () => client.close(),
+  };
+
+  await db.run("CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)");
+  const row = await db.get<{ v: number | null }>("SELECT MAX(version) AS v FROM schema_migrations");
+  for (let v = row?.v ?? 0; v < MIGRATIONS.length; v++) {
+    await db.batch([
+      ...MIGRATIONS[v].map((sql) => ({ sql })),
+      { sql: "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)", args: [v + 1, new Date().toISOString()] },
+    ]);
   }
   return db;
 }

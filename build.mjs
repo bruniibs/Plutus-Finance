@@ -52,10 +52,12 @@ if (serve) {
 } else {
   await esbuild.build(options);
   await writeHtml(true);
-  // servidor empacotado num arquivo só: em produção basta `node dist/server.mjs` (sem tsx nem node_modules)
+  // servidor empacotado: em produção basta `node dist/server.mjs` (sem tsx); o cliente do banco
+  // tem partes nativas e fica de fora, vindo do node_modules
   await esbuild.build({
     entryPoints: ["server/index.ts"],
     bundle: true,
+    packages: "external",
     platform: "node",
     format: "esm",
     target: ["node22"],

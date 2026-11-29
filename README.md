@@ -15,32 +15,40 @@ npm run build      # gera dist/index.html (arquivo único)
 npm start          # produção: node dist/server.mjs em http://localhost:3000 (rode o build antes)
 ```
 
-Requer Node 22.13 ou mais novo (o banco usa o `node:sqlite`, que já vem no Node — sem dependência nativa).
-O Node avisa que o SQLite é "experimental"; é esperado.
+Requer Node 22. O banco é SQLite via libSQL: localmente um arquivo, publicado um banco Turso na nuvem.
 
-Variáveis de ambiente do servidor: `PORT`, `HOST` (padrão `127.0.0.1`), `PLUTUS_DB` (padrão `data/plutus.db`),
+Variáveis de ambiente do servidor: `PORT`, `HOST` (padrão `127.0.0.1`), `PLUTUS_DB` (padrão `data/plutus.db`, ou a URL `libsql://…` do Turso), `PLUTUS_DB_TOKEN` (token do Turso),
 `PLUTUS_SECURE_COOKIES=1` (ligue ao publicar atrás de HTTPS), `PLUTUS_TRUST_PROXY=1` (só atrás de proxy reverso) e
 `PLUTUS_INVITE_CODE` (se definido, criar conta exige esse código — use ao publicar, senão qualquer pessoa pode se cadastrar).
 
-## Publicar (Railway)
+## Publicar de graça (Render + Turso)
 
-O projeto já vem com `Dockerfile` e `railway.json`. O Dockerfile roda os testes, compila e sobe
-`node dist/server.mjs` com HTTPS-ready (cookie Secure, proxy confiável) e o banco em `/data`.
+- **Render** (plano grátis) roda o site e a API. Ele não tem disco: arquivos somem a cada reinício.
+- **Turso** (plano grátis) guarda o banco: é SQLite na nuvem, o mesmo formato usado localmente.
 
+Limitação do grátis: sem acessos por ~15 minutos o Render "dorme"; o próximo acesso leva 30–60 s para acordar.
+Os dados não se perdem.
+
+**1. Banco no Turso**
+1. Crie uma conta em [turso.tech](https://turso.tech) (dá para entrar com o GitHub).
+2. Crie um banco (ex.: `plutus`), na região mais próxima do Brasil disponível.
+3. Copie a **URL** do banco (`libsql://plutus-….turso.io`) e gere um **token** (Create Token). Guarde os dois.
+
+**2. Site no Render**
 1. Envie o código para o GitHub (`git push`).
-2. Em [railway.com](https://railway.com), entre com o GitHub → **New Project** → **Deploy from GitHub repo** → `Plutus-Finance`.
-3. No serviço criado: **Settings → Volumes → Add Volume**, caminho de montagem `/data`.
-   **Sem isso, os dados são apagados a cada atualização.**
-4. **Variables**: adicione `PLUTUS_INVITE_CODE` com um código só seu (ex.: uma frase longa).
-5. **Settings → Networking → Generate Domain** (porta 3000). Esse é o link do site.
-6. Abra o link, clique em "Criar conta" e use o código de convite.
+2. Em [render.com](https://render.com), entre com o GitHub → **New → Blueprint** → escolha o repositório `Plutus-Finance`.
+   O Render lê o `render.yaml` e cria o serviço `plutus` no plano grátis.
+3. Ele pede as variáveis marcadas como secretas:
+   - `PLUTUS_DB` = a URL do Turso
+   - `PLUTUS_DB_TOKEN` = o token do Turso
+   - `PLUTUS_INVITE_CODE` = um código só seu (sem ele, qualquer pessoa pode criar conta no seu site)
+4. Ao terminar, o link fica no topo da página do serviço: `https://plutus-xxxx.onrender.com`.
+5. Abra, clique em "Criar conta" e use o código de convite.
 
-Cada `git push` no branch configurado publica uma nova versão automaticamente (os testes rodam antes; se falharem, nada é publicado).
-Mantenha **uma réplica só**: o banco é SQLite num volume e o limite de tentativas de login fica na memória do processo.
-Backup: baixe o JSON em Configurações → Seus dados, ou copie `/data/plutus.db` do volume.
+Cada `git push` no branch configurado publica sozinho (os testes rodam antes; se falharem, nada é publicado).
+Backup: Configurações → Seus dados → Baixar backup.
 
-Funciona igual em qualquer serviço que rode Docker com disco persistente (Fly.io, VPS…): monte um volume em `/data` e
-defina `PLUTUS_INVITE_CODE`.
+Também há um `Dockerfile` para quem preferir outro serviço com Docker.
 
 ## O que tem nesta versão (v0.8)
 

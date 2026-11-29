@@ -10,7 +10,7 @@ let db: DB;
 let base = "";
 
 before(async () => {
-  db = openDb(":memory:");
+  db = await openDb(":memory:");
   server = await startServer({ db, port: 0 });
   const addr = server.address();
   base = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
@@ -62,7 +62,7 @@ test("cadastro valida e-mail, senha e duplicidade", async () => {
 test("senha nunca é guardada em texto", async () => {
   const e = newEmail();
   await client().call("POST", "/api/auth/register", { email: e, password: "minha-senha-123" });
-  const row = db.prepare("SELECT password_hash FROM users WHERE email = ?").get(e) as { password_hash: string };
+  const row = (await db.get<{ password_hash: string }>("SELECT password_hash FROM users WHERE email = ?", [e]))!;
   assert.ok(row.password_hash.startsWith("scrypt$"));
   assert.ok(!row.password_hash.includes("minha-senha-123"));
 });
@@ -160,8 +160,9 @@ test("excluir a conta apaga usuário, sessões e dados", async () => {
   await c.call("PUT", "/api/state", { version: 0, state: emptyState() });
   assert.equal((await c.call("DELETE", "/api/account", { password: "errada" })).status, 400);
   assert.equal((await c.call("DELETE", "/api/account", { password: "senha-forte" })).status, 200);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM states WHERE user_id = ?").get(id)!.n, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?").get(id)!.n, 0);
+  assert.equal((await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM states WHERE user_id = ?", [id]))!.n, 0);
+  assert.equal((await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?", [id]))!.n, 0);
+  assert.equal((await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM users WHERE id = ?", [id]))!.n, 0);
   assert.equal((await c.call("GET", "/api/auth/me")).status, 401);
 });
 
@@ -175,7 +176,7 @@ test("muitas senhas erradas bloqueiam novas tentativas por um tempo", async () =
 });
 
 test("com código de convite, só cria conta quem tem o código", async () => {
-  const db2 = openDb(":memory:");
+  const db2 = await openDb(":memory:");
   const s2 = await startServer({ db: db2, port: 0, inviteCode: "abre-te-sesamo" });
   const addr = s2.address();
   const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
@@ -189,7 +190,7 @@ test("com código de convite, só cria conta quem tem o código", async () => {
 });
 
 test("atrás de proxy, aceita a origem pública informada em X-Forwarded-Host", async () => {
-  const db2 = openDb(":memory:");
+  const db2 = await openDb(":memory:");
   const s2 = await startServer({ db: db2, port: 0, trustProxy: true });
   const addr = s2.address();
   const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;

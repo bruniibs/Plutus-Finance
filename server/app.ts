@@ -85,15 +85,15 @@ export function createApp(opts: AppOptions) {
   const clientIp = (req: IncomingMessage) =>
     (opts.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() : "") || req.socket.remoteAddress || "?";
 
-  function requireUser(req: IncomingMessage) {
+  async function requireUser(req: IncomingMessage) {
     const token = parseCookies(req.headers.cookie)[COOKIE];
-    const user = auth.sessionUser(db, token);
+    const user = await auth.sessionUser(db, token);
     if (!user) throw new HttpError(401, "Entre na sua conta para continuar.");
     return { user, token: token! };
   }
 
-  function getState(userId: string): { state: unknown; version: number } {
-    const row = db.prepare("SELECT data, version FROM states WHERE user_id = ?").get(userId) as { data: string | null; version: number } | undefined;
+  async function getState(userId: string): Promise<{ state: unknown; version: number }> {
+    const row = await db.get<{ data: string | null; version: number }>("SELECT data, version FROM states WHERE user_id = ?", [userId]);
     return { state: row?.data ? JSON.parse(row.data) : null, version: row?.version ?? 0 };
   }
 
@@ -132,9 +132,9 @@ export function createApp(opts: AppOptions) {
         if (!auth.validEmail(email)) throw new HttpError(400, "Informe um e-mail válido.");
         const pw = auth.passwordProblem(body.password);
         if (pw) throw new HttpError(400, pw);
-        if (auth.findUserByEmail(db, email)) throw new HttpError(409, "Já existe uma conta com esse e-mail. Tente entrar.");
+        if (await auth.findUserByEmail(db, email)) throw new HttpError(409, "Já existe uma conta com esse e-mail. Tente entrar.");
         const user = await auth.createUser(db, email, body.password);
-        const token = auth.createSession(db, user.id);
+        const token = await auth.createSession(db, user.id);
         return send(res, 201, { user }, { "Set-Cookie": sessionCookie(token) });
       }
 
@@ -144,7 +144,7 @@ export function createApp(opts: AppOptions) {
         const key = `${clientIp(req)}|${email}`;
         if (loginThrottle.blocked(key) || ipThrottle.blocked(clientIp(req)))
           throw new HttpError(429, "Muitas tentativas. Espere alguns minutos e tente de novo.");
-        const row = email ? auth.findUserByEmail(db, email) : undefined;
+        const row = email ? await auth.findUserByEmail(db, email) : undefined;
         const ok = await auth.verifyPassword(typeof body.password === "string" ? body.password : "", row?.password_hash ?? (await auth.dummyPasswordHash()));
         if (!row || !ok) {
           loginThrottle.fail(key);
@@ -152,52 +152,57 @@ export function createApp(opts: AppOptions) {
           throw new HttpError(401, "E-mail ou senha incorretos.");
         }
         loginThrottle.reset(key);
-        auth.purgeExpiredSessions(db);
-        const token = auth.createSession(db, row.id);
+        await auth.purgeExpiredSessions(db);
+        const token = await auth.createSession(db, row.id);
         return send(res, 200, { user: auth.publicUser(row) }, { "Set-Cookie": sessionCookie(token) });
       }
 
       case "POST /api/auth/logout": {
         const token = parseCookies(req.headers.cookie)[COOKIE];
-        if (token) auth.deleteSession(db, token);
+        if (token) await auth.deleteSession(db, token);
         return send(res, 200, { ok: true }, { "Set-Cookie": clearCookie() });
       }
 
       case "GET /api/auth/me": {
-        const { user } = requireUser(req);
+        const { user } = await requireUser(req);
         return send(res, 200, { user });
       }
 
       case "POST /api/auth/password": {
-        const { user, token } = requireUser(req);
+        const { user, token } = await requireUser(req);
         const body = await readJson(req, 16 * 1024);
-        const row = auth.findUserById(db, user.id)!;
+        const row = (await auth.findUserById(db, user.id))!;
         if (!(await auth.verifyPassword(typeof body.current === "string" ? body.current : "", row.password_hash)))
           throw new HttpError(400, "A senha atual não confere.");
         const pw = auth.passwordProblem(body.next);
         if (pw) throw new HttpError(400, pw);
         await auth.setPassword(db, user.id, body.next);
-        auth.deleteOtherSessions(db, user.id, token);
+        await auth.deleteOtherSessions(db, user.id, token);
         return send(res, 200, { ok: true });
       }
 
       case "DELETE /api/account": {
-        const { user } = requireUser(req);
+        const { user } = await requireUser(req);
         const body = await readJson(req, 16 * 1024);
-        const row = auth.findUserById(db, user.id)!;
+        const row = (await auth.findUserById(db, user.id))!;
         if (!(await auth.verifyPassword(typeof body.password === "string" ? body.password : "", row.password_hash)))
           throw new HttpError(400, "Senha incorreta.");
-        db.prepare("DELETE FROM users WHERE id = ?").run(user.id); // sessões e dados vão junto (ON DELETE CASCADE)
+        // apaga explicitamente (no banco remoto não dá para contar com ON DELETE CASCADE ligado)
+        await db.batch([
+          { sql: "DELETE FROM sessions WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM states WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM users WHERE id = ?", args: [user.id] },
+        ]);
         return send(res, 200, { ok: true }, { "Set-Cookie": clearCookie() });
       }
 
       case "GET /api/state": {
-        const { user } = requireUser(req);
-        return send(res, 200, getState(user.id));
+        const { user } = await requireUser(req);
+        return send(res, 200, await getState(user.id));
       }
 
       case "PUT /api/state": {
-        const { user } = requireUser(req);
+        const { user } = await requireUser(req);
         const body = await readJson(req, maxBody);
         if (!Number.isInteger(body.version)) throw new HttpError(400, "Versão ausente.");
         let data: string | null = null;
@@ -208,22 +213,14 @@ export function createApp(opts: AppOptions) {
             throw new HttpError(400, e instanceof Error ? e.message : "Dados inválidos.");
           }
         }
-        // leitura + escrita na mesma transação: duas gravações com a mesma versão nunca passam as duas
-        db.exec("BEGIN IMMEDIATE");
-        let open = true;
-        try {
-          const cur = getState(user.id);
-          if (cur.version !== body.version) throw new HttpError(409, "Seus dados foram alterados em outra aba ou aparelho.", cur);
-          const version = cur.version + 1;
-          db.prepare(
-            "INSERT INTO states (user_id, data, version, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, version = excluded.version, updated_at = excluded.updated_at",
-          ).run(user.id, data, version, new Date().toISOString());
-          db.exec("COMMIT");
-          open = false;
-          return send(res, 200, { version });
-        } finally {
-          if (open) db.exec("ROLLBACK");
-        }
+        // gravação condicional atômica: só grava se a versão no banco ainda for a que o cliente leu,
+        // então duas gravações com a mesma versão nunca passam as duas
+        const now = new Date().toISOString();
+        const { changes } = body.version === 0
+          ? await db.run("INSERT INTO states (user_id, data, version, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(user_id) DO NOTHING", [user.id, data, now])
+          : await db.run("UPDATE states SET data = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND version = ?", [data, now, user.id, body.version]);
+        if (!changes) throw new HttpError(409, "Seus dados foram alterados em outra aba ou aparelho.", await getState(user.id));
+        return send(res, 200, { version: body.version + 1 });
       }
     }
     throw new HttpError(404, "Rota não encontrada.");

@@ -50,21 +50,21 @@ interface UserRow { id: string; email: string; password_hash: string; created_at
 const toUser = (r: UserRow): User => ({ id: r.id, email: r.email, createdAt: r.created_at });
 
 export function findUserByEmail(db: DB, email: string) {
-  return db.prepare("SELECT * FROM users WHERE email = ?").get(email) as UserRow | undefined;
+  return db.get<UserRow>("SELECT * FROM users WHERE email = ?", [email]);
 }
 export function findUserById(db: DB, id: string) {
-  return db.prepare("SELECT * FROM users WHERE id = ?").get(id) as UserRow | undefined;
+  return db.get<UserRow>("SELECT * FROM users WHERE id = ?", [id]);
 }
 
 export async function createUser(db: DB, email: string, password: string): Promise<User> {
   const hash = await hashPassword(password);
   const row: UserRow = { id: randomUUID(), email, password_hash: hash, created_at: new Date().toISOString() };
-  db.prepare("INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)").run(row.id, row.email, row.password_hash, row.created_at);
+  await db.run("INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)", [row.id, row.email, row.password_hash, row.created_at]);
   return toUser(row);
 }
 
 export async function setPassword(db: DB, userId: string, password: string) {
-  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(await hashPassword(password), userId);
+  await db.run("UPDATE users SET password_hash = ? WHERE id = ?", [await hashPassword(password), userId]);
 }
 
 export const publicUser = (r: UserRow) => toUser(r);
@@ -74,40 +74,40 @@ export const publicUser = (r: UserRow) => toUser(r);
 export const SESSION_DAYS = 30;
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-export function createSession(db: DB, userId: string, now = new Date()): string {
+export async function createSession(db: DB, userId: string, now = new Date()): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(now.getTime() + SESSION_DAYS * 86400_000);
-  db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)").run(sha256(token), userId, now.toISOString(), expires.toISOString());
+  await db.run("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)", [sha256(token), userId, now.toISOString(), expires.toISOString()]);
   return token;
 }
 
 /** Devolve o usuário da sessão e renova o prazo (sessão deslizante) quando passou da metade. */
-export function sessionUser(db: DB, token: string | undefined, now = new Date()): User | null {
+export async function sessionUser(db: DB, token: string | undefined, now = new Date()): Promise<User | null> {
   if (!token) return null;
   const h = sha256(token);
-  const row = db.prepare("SELECT s.expires_at, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?").get(h) as (UserRow & { expires_at: string }) | undefined;
+  const row = await db.get<UserRow & { expires_at: string }>("SELECT s.expires_at, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?", [h]);
   if (!row) return null;
   const exp = new Date(row.expires_at).getTime();
   if (exp <= now.getTime()) {
-    db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(h);
+    await db.run("DELETE FROM sessions WHERE token_hash = ?", [h]);
     return null;
   }
   if (exp - now.getTime() < (SESSION_DAYS / 2) * 86400_000)
-    db.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").run(new Date(now.getTime() + SESSION_DAYS * 86400_000).toISOString(), h);
+    await db.run("UPDATE sessions SET expires_at = ? WHERE token_hash = ?", [new Date(now.getTime() + SESSION_DAYS * 86400_000).toISOString(), h]);
   return toUser(row);
 }
 
-export function deleteSession(db: DB, token: string) {
-  db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+export async function deleteSession(db: DB, token: string) {
+  await db.run("DELETE FROM sessions WHERE token_hash = ?", [sha256(token)]);
 }
 
 /** Encerra as outras sessões do usuário (troca de senha). */
-export function deleteOtherSessions(db: DB, userId: string, keepToken: string) {
-  db.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?").run(userId, sha256(keepToken));
+export async function deleteOtherSessions(db: DB, userId: string, keepToken: string) {
+  await db.run("DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?", [userId, sha256(keepToken)]);
 }
 
-export function purgeExpiredSessions(db: DB, now = new Date()) {
-  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(now.toISOString());
+export async function purgeExpiredSessions(db: DB, now = new Date()) {
+  await db.run("DELETE FROM sessions WHERE expires_at <= ?", [now.toISOString()]);
 }
 
 /* ---------- Limite de tentativas de login (memória do processo) ---------- */

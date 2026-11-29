@@ -1,0 +1,25 @@
+# Publicação gratuita no Render (Blueprint). O banco fica no Turso (grátis), porque o
+# plano grátis do Render não tem disco: qualquer arquivo local some a cada reinício.
+services:
+  - type: web
+    name: plutus
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm test && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PLUTUS_SECURE_COOKIES
+        value: "1"
+      - key: PLUTUS_TRUST_PROXY
+        value: "1"
+      # preenchidos por você no painel do Render (não ficam no código)
+      - key: PLUTUS_DB
+        sync: false
+      - key: PLUTUS_DB_TOKEN
+        sync: false
+      - key: PLUTUS_INVITE_CODE
+        sync: false

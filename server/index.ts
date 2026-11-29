@@ -4,7 +4,8 @@
 //
 // Variáveis de ambiente:
 //   PORT, HOST              porta e interface (padrão 3000 e 127.0.0.1)
-//   PLUTUS_DB               caminho do banco (padrão data/plutus.db)
+//   PLUTUS_DB               caminho do banco (padrão data/plutus.db) ou URL do Turso (libsql://…)
+//   PLUTUS_DB_TOKEN         token do Turso (só para banco remoto)
 //   PLUTUS_SECURE_COOKIES=1 cookie só por HTTPS (use quando publicar atrás de HTTPS)
 //   PLUTUS_TRUST_PROXY=1    confiar em X-Forwarded-For/Host (só atrás de proxy reverso)
 //   PLUTUS_INVITE_CODE      se definido, criar conta exige este código (recomendado ao publicar)
@@ -12,8 +13,10 @@ import { openDb } from "./db";
 import { startServer } from "./app";
 
 const port = Number(process.env.PORT ?? 3000);
-const host = process.env.HOST ?? "127.0.0.1";
-const db = openDb(process.env.PLUTUS_DB ?? "data/plutus.db");
+// em serviços de hospedagem (RENDER etc.) é preciso escutar em todas as interfaces
+const host = process.env.HOST ?? (process.env.RENDER ? "0.0.0.0" : "127.0.0.1");
+// PLUTUS_DB: caminho de arquivo (padrão) ou URL do Turso (libsql://…), com PLUTUS_DB_TOKEN
+const db = await openDb(process.env.PLUTUS_DB ?? "data/plutus.db", process.env.PLUTUS_DB_TOKEN || undefined);
 
 const server = await startServer({
   db,
