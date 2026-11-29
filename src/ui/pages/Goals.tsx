@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
 import { LuArchive, LuArchiveRestore, LuArrowDownToLine, LuArrowUpFromLine, LuImagePlus, LuPencil, LuPlus, LuTarget, LuTrash2, LuX } from "react-icons/lu";
 import type { Goal } from "../../domain/types";
 import { addDays, diffDays, formatDate, formatMonth, monthKey } from "../../domain/dates";
@@ -189,6 +189,42 @@ function GoalDetail({ goal, onClose, onEdit, onEntry, onArchive, onDelete }: { g
   );
 }
 
+/** Tema Toasts: o progresso da meta é um pote de geleia enchendo (a geleia tem a cor da meta). */
+function JamJar({ pct }: { pct: number }) {
+  const uid = "jar" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const p = Math.min(1, Math.max(0, pct));
+  const top = 74 - 44 * p; // vidro útil vai de y=30 a y=74
+  const label = `${Math.round(pct * 100)}%`;
+  return (
+    <svg className="goal-jar" width="72" height="92" viewBox="0 0 64 82" role="img" aria-label={`${label} concluído`}>
+      <defs>
+        <clipPath id={`${uid}-glass`}><path d="M13 29h38c3 0 5 2 5 5v36c0 5-4 9-9 9H17c-5 0-9-4-9-9V34c0-3 2-5 5-5Z" /></clipPath>
+        <pattern id={`${uid}-cloth`} width="6" height="6" patternUnits="userSpaceOnUse">
+          <rect width="6" height="6" fill="#fff" />
+          <rect width="3" height="6" fill="rgba(70,104,190,.45)" />
+          <rect width="6" height="3" fill="rgba(70,104,190,.45)" />
+        </pattern>
+      </defs>
+      {/* vidro */}
+      <path d="M13 29h38c3 0 5 2 5 5v36c0 5-4 9-9 9H17c-5 0-9-4-9-9V34c0-3 2-5 5-5Z" fill="rgba(255,255,255,.6)" stroke="#aeb9cf" strokeWidth="1.6" />
+      {/* geleia */}
+      <g clipPath={`url(#${uid}-glass)`}>
+        <rect x="0" y={top} width="64" height="82" fill="var(--c)" />
+        <path d={`M0 ${top} q8 -3 16 0 t16 0 t16 0 t16 0 v4 H0Z`} fill="rgba(255,255,255,.28)" />
+      </g>
+      {/* brilho do vidro */}
+      <path d="M14 36v30" stroke="rgba(255,255,255,.8)" strokeWidth="3" strokeLinecap="round" />
+      {/* tampa de paninho xadrez com cordão */}
+      <path d="M5 22c4-6 50-6 54 0l-3 9c-12-3-36-3-48 0Z" fill={`url(#${uid}-cloth)`} stroke="#7d9ad8" strokeWidth="1" />
+      <path d="M9 27.5c14-2.5 32-2.5 46 0" fill="none" stroke="#b8283c" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M50 27.6l4 4M50 27.6l1.5 5" stroke="#b8283c" strokeWidth="1.4" strokeLinecap="round" />
+      {/* etiqueta */}
+      <rect x="16" y="33" width="32" height="15" rx="4" fill="#fffaf0" stroke="#d8c4a0" strokeWidth="1" />
+      <text x="32" y="44.2" textAnchor="middle" className="jar-txt">{label}</text>
+    </svg>
+  );
+}
+
 function GoalCard({ goal, onOpen, onEntry }: { goal: Goal; onOpen: () => void; onEntry: (k: "deposit" | "withdraw") => void }) {
   const { today } = useApp();
   const p = goalProgress(goal, today);
@@ -207,6 +243,7 @@ function GoalCard({ goal, onOpen, onEntry }: { goal: Goal; onOpen: () => void; o
             <circle cx="40" cy="40" r={r} className="ring-fg" strokeDasharray={`${p.pct * c} ${c}`} transform="rotate(-90 40 40)" />
             <text x="40" y="45" textAnchor="middle">{Math.round(p.pct * 100)}%</text>
           </svg>
+          <JamJar pct={p.pct} />
         </div>
         <div className="goal-nums"><Money cents={p.saved} className="n2" /><span>de <Money cents={goal.target} /></span></div>
         <p className="goal-line">

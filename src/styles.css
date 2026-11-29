@@ -804,3 +804,4 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
   .imp-desc input { padding-left: 0; }
   .imp-bar { bottom: 80px; }
 }
+.goal-jar { display: none; } /* pote de geleia: só no tema Toasts */

@@ -61,7 +61,7 @@ export function CardVisual({ card, used, small, onClick, active }: { card: Card;
   const avail = card.limit - used;
   const El = onClick ? "button" : "div";
   return (
-    <El className={`ccard ${small ? "small" : ""} ${active ? "on" : ""}`} style={{ ["--c" as string]: card.color }} onClick={onClick} type={onClick ? "button" : undefined}>
+    <El className={`ccard ${small ? "small" : ""} ${active ? "on" : ""}`} style={{ ["--c" as string]: card.color, ["--used" as string]: card.limit > 0 ? Math.min(1, Math.max(0, used / card.limit)).toFixed(2) : "0" }} onClick={onClick} type={onClick ? "button" : undefined}>
       <div className="cc-top"><span>{card.institution || "Cartão"}</span><LuCreditCard /></div>
       <div className="cc-name">{card.nickname || card.name || "Novo cartão"}</div>
       <div className="cc-bottom">
