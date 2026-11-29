@@ -12,14 +12,35 @@ npm run dev        # http://localhost:5173 — front com recarregamento automát
 npm test           # testes das regras financeiras e da API
 npm run typecheck  # checagem de tipos
 npm run build      # gera dist/index.html (arquivo único)
-npm start          # produção: API + dist/ em http://localhost:3000 (rode o build antes)
+npm start          # produção: node dist/server.mjs em http://localhost:3000 (rode o build antes)
 ```
 
 Requer Node 22.13 ou mais novo (o banco usa o `node:sqlite`, que já vem no Node — sem dependência nativa).
 O Node avisa que o SQLite é "experimental"; é esperado.
 
 Variáveis de ambiente do servidor: `PORT`, `HOST` (padrão `127.0.0.1`), `PLUTUS_DB` (padrão `data/plutus.db`),
-`PLUTUS_SECURE_COOKIES=1` (ligue ao publicar atrás de HTTPS) e `PLUTUS_TRUST_PROXY=1` (só atrás de proxy reverso).
+`PLUTUS_SECURE_COOKIES=1` (ligue ao publicar atrás de HTTPS), `PLUTUS_TRUST_PROXY=1` (só atrás de proxy reverso) e
+`PLUTUS_INVITE_CODE` (se definido, criar conta exige esse código — use ao publicar, senão qualquer pessoa pode se cadastrar).
+
+## Publicar (Railway)
+
+O projeto já vem com `Dockerfile` e `railway.json`. O Dockerfile roda os testes, compila e sobe
+`node dist/server.mjs` com HTTPS-ready (cookie Secure, proxy confiável) e o banco em `/data`.
+
+1. Envie o código para o GitHub (`git push`).
+2. Em [railway.com](https://railway.com), entre com o GitHub → **New Project** → **Deploy from GitHub repo** → `Plutus-Finance`.
+3. No serviço criado: **Settings → Volumes → Add Volume**, caminho de montagem `/data`.
+   **Sem isso, os dados são apagados a cada atualização.**
+4. **Variables**: adicione `PLUTUS_INVITE_CODE` com um código só seu (ex.: uma frase longa).
+5. **Settings → Networking → Generate Domain** (porta 3000). Esse é o link do site.
+6. Abra o link, clique em "Criar conta" e use o código de convite.
+
+Cada `git push` no branch configurado publica uma nova versão automaticamente (os testes rodam antes; se falharem, nada é publicado).
+Mantenha **uma réplica só**: o banco é SQLite num volume e o limite de tentativas de login fica na memória do processo.
+Backup: baixe o JSON em Configurações → Seus dados, ou copie `/data/plutus.db` do volume.
+
+Funciona igual em qualquer serviço que rode Docker com disco persistente (Fly.io, VPS…): monte um volume em `/data` e
+defina `PLUTUS_INVITE_CODE`.
 
 ## O que tem nesta versão (v0.8)
 

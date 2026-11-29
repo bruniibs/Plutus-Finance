@@ -52,5 +52,15 @@ if (serve) {
 } else {
   await esbuild.build(options);
   await writeHtml(true);
-  console.log("dist/index.html pronto");
+  // servidor empacotado num arquivo só: em produção basta `node dist/server.mjs` (sem tsx nem node_modules)
+  await esbuild.build({
+    entryPoints: ["server/index.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: ["node22"],
+    outfile: "dist/server.mjs",
+    logLevel: "warning",
+  });
+  console.log("dist/index.html e dist/server.mjs prontos");
 }

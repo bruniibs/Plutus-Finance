@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node build.mjs --serve",
-    "start": "tsx server/index.ts",
+    "start": "node --disable-warning=ExperimentalWarning dist/server.mjs",
     "build": "node build.mjs",
     "test": "tsx --test src/domain/*.test.ts src/store/*.test.ts server/*.test.ts",
     "typecheck": "tsc -p tsconfig.json"

@@ -173,3 +173,29 @@ test("muitas senhas erradas bloqueiam novas tentativas por um tempo", async () =
   assert.equal(last, 429);
   assert.equal((await client().call("POST", "/api/auth/login", { email: e, password: "senha-certa" })).status, 429);
 });
+
+test("com código de convite, só cria conta quem tem o código", async () => {
+  const db2 = openDb(":memory:");
+  const s2 = await startServer({ db: db2, port: 0, inviteCode: "abre-te-sesamo" });
+  const addr = s2.address();
+  const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+  const post = (body: unknown) => fetch(url + "/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await (await fetch(url + "/api/health")).json()).inviteRequired, true);
+    assert.equal((await post({ email: "a@exemplo.com", password: "senha-forte" })).status, 403);
+    assert.equal((await post({ email: "a@exemplo.com", password: "senha-forte", invite: "errado" })).status, 403);
+    assert.equal((await post({ email: "a@exemplo.com", password: "senha-forte", invite: " abre-te-sesamo " })).status, 201);
+  } finally { s2.close(); db2.close(); }
+});
+
+test("atrás de proxy, aceita a origem pública informada em X-Forwarded-Host", async () => {
+  const db2 = openDb(":memory:");
+  const s2 = await startServer({ db: db2, port: 0, trustProxy: true });
+  const addr = s2.address();
+  const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+  const post = (headers: Record<string, string>) => fetch(url + "/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://plutus.exemplo.app", ...headers }, body: JSON.stringify({ email: newEmail(), password: "senha-forte" }) });
+  try {
+    assert.equal((await post({ "X-Forwarded-Host": "plutus.exemplo.app" })).status, 201);
+    assert.equal((await post({ "X-Forwarded-Host": "outro.site" })).status, 403);
+  } finally { s2.close(); db2.close(); }
+});

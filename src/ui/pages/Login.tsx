@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { LuEye, LuEyeOff, LuLock, LuRefreshCw, LuWifiOff } from "react-icons/lu";
 import { useStore } from "../../store/store";
-import { ApiError } from "../../store/api";
+import { api, ApiError } from "../../store/api";
 import { Button, Field, Segmented } from "../components/kit";
 
 export function Login({ logo }: { logo: React.ReactNode }) {
@@ -12,6 +12,9 @@ export function Login({ logo }: { logo: React.ReactNode }) {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(session.status === "anon" ? session.reason ?? null : null);
+  const [invite, setInvite] = useState("");
+  const [inviteRequired, setInviteRequired] = useState(false);
+  useEffect(() => { api.health().then((h) => setInviteRequired(!!h.inviteRequired)).catch(() => { /* sem conexão: o envio mostra o erro */ }); }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -19,7 +22,7 @@ export function Login({ logo }: { logo: React.ReactNode }) {
     if (mode === "register" && password.length < 8) { setError("A senha precisa ter pelo menos 8 caracteres."); return; }
     setBusy(true);
     try {
-      await (mode === "login" ? login(email, password) : register(email, password));
+      await (mode === "login" ? login(email, password) : register(email, password, inviteRequired ? invite : undefined));
     } catch (err) {
       setError(err instanceof ApiError || err instanceof Error ? err.message : "Algo deu errado.");
       setBusy(false);
@@ -41,8 +44,11 @@ export function Login({ logo }: { logo: React.ReactNode }) {
               <button type="button" className="pw-eye" aria-label={show ? "Esconder senha" : "Mostrar senha"} onClick={() => setShow(!show)}>{show ? <LuEyeOff /> : <LuEye />}</button>
             </div>
           )}</Field>
+          {mode === "register" && inviteRequired && (
+            <Field label="Código de convite" hint="Este Plutus é privado: peça o código a quem cuida dele.">{(id) => <input id={id} autoComplete="off" value={invite} onChange={(e) => setInvite(e.target.value)} required />}</Field>
+          )}
           {error && <p className="auth-err" role="alert">{error}</p>}
-          <Button variant="primary" className="full" type="submit" disabled={busy || !email || !password} icon={<LuLock />}>
+          <Button variant="primary" className="full" type="submit" disabled={busy || !email || !password || (mode === "register" && inviteRequired && !invite)} icon={<LuLock />}>
             {busy ? "Aguarde…" : mode === "login" ? "Entrar" : "Criar conta e entrar"}
           </Button>
         </form>

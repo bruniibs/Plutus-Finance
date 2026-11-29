@@ -34,7 +34,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   me: () => call<{ user: User }>("GET", "/api/auth/me"),
   login: (email: string, password: string) => call<{ user: User }>("POST", "/api/auth/login", { email, password }),
-  register: (email: string, password: string) => call<{ user: User }>("POST", "/api/auth/register", { email, password }),
+  register: (email: string, password: string, invite?: string) => call<{ user: User }>("POST", "/api/auth/register", { email, password, invite }),
+  health: () => call<{ ok: boolean; inviteRequired: boolean }>("GET", "/api/health"),
   logout: () => call<{ ok: true }>("POST", "/api/auth/logout", {}),
   changePassword: (current: string, next: string) => call<{ ok: true }>("POST", "/api/auth/password", { current, next }),
   deleteAccount: (password: string) => call<{ ok: true }>("DELETE", "/api/account", { password }),

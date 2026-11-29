@@ -1,6 +1,7 @@
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
+import { timingSafeEqual } from "node:crypto";
 import type { DB } from "./db";
 import * as auth from "./auth";
 import { migrate } from "../src/store/migrate";
@@ -15,6 +16,8 @@ export interface AppOptions {
   secureCookies?: boolean;
   /** Confiar em X-Forwarded-For (só atrás de um proxy reverso). */
   trustProxy?: boolean;
+  /** Se definido, criar conta exige este código (o site fica fechado para desconhecidos). */
+  inviteCode?: string;
   /** Tamanho máximo do corpo da requisição, em bytes. */
   maxBody?: number;
 }
@@ -102,17 +105,29 @@ export function createApp(opts: AppOptions) {
       if (origin) {
         let host = "";
         try { host = new URL(origin).host; } catch { /* inválido */ }
-        if (host !== req.headers.host) throw new HttpError(403, "Origem não permitida.");
+        // atrás de proxy reverso o Host pode ser o interno; o original vem em X-Forwarded-Host
+        const forwarded = opts.trustProxy ? String(req.headers["x-forwarded-host"] ?? "").split(",")[0].trim() : "";
+        if (host !== req.headers.host && host !== forwarded) throw new HttpError(403, "Origem não permitida.");
       }
     }
     const route = `${method} ${path}`;
 
     switch (route) {
       case "GET /api/health":
-        return send(res, 200, { ok: true });
+        return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode });
 
       case "POST /api/auth/register": {
         const body = await readJson(req, 16 * 1024);
+        if (opts.inviteCode) {
+          const key = `convite|${clientIp(req)}`;
+          if (loginThrottle.blocked(key)) throw new HttpError(429, "Muitas tentativas. Espere alguns minutos e tente de novo.");
+          const given = Buffer.from(typeof body.invite === "string" ? body.invite.trim() : "");
+          const expected = Buffer.from(opts.inviteCode);
+          if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+            loginThrottle.fail(key);
+            throw new HttpError(403, "Código de convite inválido.");
+          }
+        }
         const email = auth.normalizeEmail(body.email);
         if (!auth.validEmail(email)) throw new HttpError(400, "Informe um e-mail válido.");
         const pw = auth.passwordProblem(body.password);

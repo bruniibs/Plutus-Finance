@@ -65,7 +65,7 @@ interface Ctx {
   /** Dados antigos guardados só neste navegador, se houver (para trazer para a conta). */
   localData: AppState | null;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
+  register: (email: string, password: string, invite?: string) => Promise<void>;
   logout: () => Promise<void>;
   retryConnection: () => void;
   /** Aplica uma ação. Retorna true se deu certo; erros de validação viram aviso. */
@@ -249,7 +249,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     sync,
     localData,
     login: async (email, password) => { const { user } = await api.login(email, password); resetSession(); await enter(user); },
-    register: async (email, password) => { const { user } = await api.register(email, password); resetSession(); await enter(user); },
+    register: async (email, password, invite) => { const { user } = await api.register(email, password, invite); resetSession(); await enter(user); },
     logout: async () => {
       try { await api.logout(); } catch { /* sem conexão: o cookie expira sozinho */ }
       resetSession();

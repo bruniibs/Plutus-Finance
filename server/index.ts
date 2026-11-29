@@ -6,7 +6,8 @@
 //   PORT, HOST              porta e interface (padrão 3000 e 127.0.0.1)
 //   PLUTUS_DB               caminho do banco (padrão data/plutus.db)
 //   PLUTUS_SECURE_COOKIES=1 cookie só por HTTPS (use quando publicar atrás de HTTPS)
-//   PLUTUS_TRUST_PROXY=1    confiar em X-Forwarded-For (só atrás de proxy reverso)
+//   PLUTUS_TRUST_PROXY=1    confiar em X-Forwarded-For/Host (só atrás de proxy reverso)
+//   PLUTUS_INVITE_CODE      se definido, criar conta exige este código (recomendado ao publicar)
 import { openDb } from "./db";
 import { startServer } from "./app";
 
@@ -22,6 +23,7 @@ const server = await startServer({
   devProxy: process.env.DEV_PROXY,
   secureCookies: process.env.PLUTUS_SECURE_COOKIES === "1",
   trustProxy: process.env.PLUTUS_TRUST_PROXY === "1",
+  inviteCode: process.env.PLUTUS_INVITE_CODE?.trim() || undefined,
 });
 console.log(`\n  Plutus rodando em http://${host === "0.0.0.0" ? "localhost" : host}:${port}\n`);
 
