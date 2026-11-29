@@ -4,6 +4,7 @@ import { StoreProvider } from "./store/store";
 import { UIProvider } from "./ui/ui";
 import { App } from "./ui/App";
 import "./styles.css";
+import "./skins/toasts.css";
 import { setupPWA } from "./ui/pwa";
 
 setupPWA();

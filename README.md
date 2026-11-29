@@ -50,7 +50,12 @@ Backup: Configurações → Seus dados → Baixar backup.
 
 Também há um `Dockerfile` para quem preferir outro serviço com Docker.
 
-## O que tem nesta versão (v0.10)
+## O que tem nesta versão (v0.11)
+
+- **Tema Toasts** (v0.11): café da manhã no piquenique — toalha xadrez azul com migalhas, barra lateral com renda e
+  pesponto, saldo numa fatia de pão com manteiga, botões torradinhos e cor de manteiga, cartões estilo ficha de receita,
+  janelas com borda xadrez, logo num prato e títulos na fonte Caprasimo. Versões clara e escura. Fica em
+  `src/skins/toasts.css` (temas com visual próprio usam `skin` em `src/ui/themes.ts`).
 
 - **Temas** (v0.10): sete temas de cor — Clássico, Grafite, Areia, Floresta, Oceano, Rosé e Meia-noite (preto puro para OLED) —
   cada um com versão clara e escura e cor de destaque combinando (que pode ser trocada). Escolha com pré-visualização em

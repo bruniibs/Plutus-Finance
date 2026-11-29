@@ -24,6 +24,8 @@ export interface Theme {
   description: string;
   /** Cor de destaque sugerida (chave de ACCENTS); aplicada ao escolher o tema. */
   accent: string;
+  /** Visual próprio além das cores (padrões, formas, fontes): ativa [data-skin=…] no CSS. */
+  skin?: "toasts";
   light: Palette;
   dark: Palette;
 }
@@ -71,6 +73,14 @@ export const THEMES: Record<string, Theme> = {
     light: { bg: "#fbf3f6", surface: "#ffffff", surface2: "#f6ebf0", line: "#eddde4", ink: "#2b1621", ink2: "#69505c", ink3: "#917883" },
     dark: { bg: "#160d12", surface: "#20141a", surface2: "#2a1a22", line: "#38242e", ink: "#f8e9f0", ink2: "#c4a8b5", ink3: "#977d89" },
   },
+  toasts: {
+    name: "Toasts",
+    description: "Café da manhã no piquenique: toalha xadrez, pão torradinho e manteiga.",
+    accent: "azul",
+    skin: "toasts",
+    light: { bg: "#f8f2e4", surface: "#fffcf5", surface2: "#f6ebd6", line: "#ead9ba", ink: "#3b2414", ink2: "#694529", ink3: "#88664a" },
+    dark: { bg: "#151b30", surface: "#251b14", surface2: "#30241a", line: "#4a3622", ink: "#f8ecd6", ink2: "#d6bd98", ink3: "#ab8f6f" },
+  },
   meianoite: {
     name: "Meia-noite",
     description: "Contraste máximo: preto puro no escuro (ótimo em tela OLED).",
@@ -105,6 +115,8 @@ export function applyLook(look: Look) {
     el.style.setProperty(`--${css}-l`, t.light[k]);
     el.style.setProperty(`--${css}-d`, t.dark[k]);
   }
+  if (t.skin) el.setAttribute("data-skin", t.skin);
+  else el.removeAttribute("data-skin");
   const a = ACCENTS[look.accent] ?? ACCENTS[t.accent] ?? ACCENTS.azul;
   el.style.setProperty("--accent-l", a.light);
   el.style.setProperty("--accent-d", a.dark);

@@ -1,0 +1,206 @@
+/* =====================================================================
+   Tema "Toasts" — café da manhã no piquenique.
+   Toalha xadrez azul com migalhas, barra lateral com renda e pesponto,
+   saldo numa fatia de pão com manteiga, botões torradinhos e cor de manteiga,
+   cartões estilo "ficha de receita", janelas com borda xadrez e logo num prato.
+   Ativado por <html data-skin="toasts"> (ui/themes.ts). Só aparência: nada muda no comportamento.
+   ===================================================================== */
+[data-skin=toasts] {
+  --gingham: light-dark(rgb(88 124 206 / .30), rgb(112 142 222 / .15));
+  --gingham-strong: light-dark(#7d9ad8, #3b4f8c);
+  --gingham-base: light-dark(#fdfbf6, #11172b);
+  --crumb: light-dark(rgb(150 96 52 / .55), rgb(214 170 120 / .30));
+  --scallop: light-dark(#a9bde8, #2c3b6b);
+  --stitch: light-dark(#ffffff, #6d84c2);
+  --crust: light-dark(#a8642c, #7a4520);
+  --crust-dark: light-dark(#7a4118, #4e2a10);
+  --toast-1: light-dark(#f8e2b8, #3b2a1a);
+  --toast-2: light-dark(#efc78a, #4a3320);
+  --butter-1: #fdeaa0;
+  --butter-2: #efc650;
+  --jam: light-dark(#b8283c, #ff94a3);
+  --label-ink: #3b2010;
+  --sheet-ring: light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .06));
+  --font-display: "Caprasimo", "Cooper Black", "Cooper Std", Georgia, serif;
+  --shadow: 0 1px 2px rgb(90 55 25 / .06), 0 6px 18px rgb(90 55 25 / .08);
+}
+
+/* toalha xadrez + migalhas */
+[data-skin=toasts] body {
+  background-color: var(--gingham-base);
+  background-image:
+    radial-gradient(circle at 30% 40%, var(--crumb) 1.3px, transparent 2px),
+    radial-gradient(circle at 70% 70%, var(--crumb) 1px, transparent 1.6px),
+    linear-gradient(90deg, var(--gingham) 50%, transparent 0),
+    linear-gradient(var(--gingham) 50%, transparent 0);
+  background-size: 167px 149px, 103px 117px, 34px 34px, 34px 34px;
+}
+
+/* títulos na fonte arredondada de padaria */
+[data-skin=toasts] :is(.page-h h1, .panel-h h2, .modal-h h2, .onb h1, .logo b, .hero-n, .tp-txt strong) {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+[data-skin=toasts] .page-h h1 { font-size: clamp(28px, 3.2vw, 38px); }
+[data-skin=toasts] .eyebrow { color: var(--jam); text-transform: uppercase; letter-spacing: .08em; font-size: 12px; font-weight: 800; }
+
+/* barra lateral: renda (scallop) e pesponto tracejado na borda */
+[data-skin=toasts] .side {
+  background:
+    radial-gradient(circle at 100% 50%, var(--scallop) 7px, transparent 7.5px) right top / 9px 16px repeat-y,
+    repeating-linear-gradient(transparent 0 6px, var(--stitch) 6px 12px) calc(100% - 15px) 0 / 2px 100% no-repeat;
+  border-right: 0;
+  padding-right: 26px;
+  /* a barra de rolagem cobriria a renda; continua rolando com a roda do mouse ou o dedo */
+  scrollbar-width: none;
+}
+[data-skin=toasts] .side::-webkit-scrollbar { display: none; }
+[data-skin=toasts] .sync > span { white-space: normal; line-height: 1.25; }
+[data-skin=toasts] .logo { text-shadow: 0 0 6px var(--gingham-base), 0 0 2px var(--gingham-base); }
+[data-skin=toasts] .logo b { font-size: 24px; color: var(--ink); }
+[data-skin=toasts] :is(.side-top, .onb, .topbar) .logo svg {
+  /* logo servido num prato com aro azul */
+  width: 40px;
+  height: 40px;
+  padding: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 55%, #eef1f8 70%, #fff 100%);
+  box-shadow: inset 0 0 0 2.5px #3b5fb8, inset 0 0 0 4px #fff, 0 3px 8px rgb(30 40 90 / .25);
+}
+[data-skin=toasts] .nav {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  color: var(--ink);
+  margin-bottom: 5px;
+  min-height: 40px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--crust) 25%, transparent), 0 2px 6px rgb(40 50 100 / .08);
+  transition: transform .15s, background .15s;
+}
+[data-skin=toasts] .nav svg { color: var(--crust); }
+[data-skin=toasts] .nav:hover { background: var(--surface); color: var(--ink); transform: translateX(2px); }
+[data-skin=toasts] .nav.on,
+[data-skin=toasts] .nav.on:hover {
+  background: linear-gradient(180deg, var(--butter-1), var(--butter-2));
+  color: var(--label-ink);
+  box-shadow: inset 0 -2px 0 rgb(170 120 20 / .35), 0 3px 8px rgb(150 100 20 / .25);
+}
+[data-skin=toasts] .nav.on svg { color: var(--label-ink); }
+[data-skin=toasts] .side-bottom { border-top: 2px dashed var(--scallop); }
+[data-skin=toasts] .sync { background: color-mix(in srgb, var(--surface) 94%, transparent); border-radius: 12px; margin-bottom: 6px; color: var(--ink-2); }
+[data-skin=toasts] :is(.sync-retrying, .sync-error) { color: var(--out); }
+
+/* área principal: uma toalhinha creme sobre o xadrez */
+[data-skin=toasts] .main {
+  background: var(--bg);
+  width: auto;
+  margin: 16px 16px 16px 4px;
+  border-radius: 28px;
+  box-shadow: 0 0 0 5px var(--sheet-ring), 0 18px 44px rgb(40 55 120 / .18);
+}
+
+/* botões torradinhos e cor de manteiga (iguais no claro e no escuro: são "objetos") */
+[data-skin=toasts] :is(.btn-primary, .fab-d, .bottom .fab) {
+  background: linear-gradient(180deg, #ecbd7c, #cb8644);
+  color: var(--label-ink);
+  border: 1px solid #9a5a26;
+  box-shadow: inset 0 2px 0 rgb(255 240 210 / .55), inset 0 -3px 0 rgb(120 60 20 / .35), 0 4px 10px rgb(110 60 20 / .28);
+}
+[data-skin=toasts] .btn-primary { font-family: var(--font-display); font-weight: 400; letter-spacing: .01em; }
+[data-skin=toasts] :is(.btn-primary:hover:not(:disabled), .fab-d:hover) { background: linear-gradient(180deg, #f1c78b, #d18f4e); }
+[data-skin=toasts] .btn-soft {
+  background: linear-gradient(180deg, var(--butter-1), var(--butter-2));
+  color: var(--label-ink);
+  border: 1px solid #d4a531;
+  box-shadow: inset 0 -2px 0 rgb(170 120 20 / .3), 0 2px 6px rgb(150 100 20 / .2);
+}
+[data-skin=toasts] .btn-soft:hover:not(:disabled) { background: linear-gradient(180deg, #fff0b5, #f3d063); }
+
+/* cartões: ficha de receita, com título sublinhado em vermelho-geleia */
+[data-skin=toasts] .panel { border-radius: 14px; }
+[data-skin=toasts] .panel-h { border-bottom: 1.5px solid color-mix(in srgb, var(--jam) 55%, transparent); padding-bottom: 8px; }
+[data-skin=toasts] .panel-h h2 { font-size: 18px; color: var(--ink); }
+[data-skin=toasts] .kpis > div { border-radius: 14px; }
+
+/* saldo principal: uma fatia de pão torrado com manteiga */
+[data-skin=toasts] .hero {
+  position: relative;
+  --ink: light-dark(#3b2414, #fbefd9);
+  --ink-2: light-dark(#4f3018, #e6cfab);
+  --ink-3: light-dark(#5a381d, #cdb08a);
+  border: 7px solid var(--crust);
+  border-radius: 48% 48% 20px 20px / 70px 70px 20px 20px;
+  padding-top: clamp(44px, 5vw, 54px);
+  background:
+    radial-gradient(ellipse 45% 55% at 30% 60%, var(--toast-2), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 75% 45%, var(--toast-2), transparent 70%),
+    radial-gradient(circle at 20% 30%, var(--crumb) 1px, transparent 1.6px) 0 0 / 37px 41px,
+    var(--toast-1);
+  box-shadow: inset 0 0 0 2px var(--crust-dark), inset 0 0 26px rgb(150 80 20 / .28), 0 12px 28px rgb(90 50 20 / .25);
+}
+[data-skin=toasts] .hero::after {
+  /* a manteiga */
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  width: 52px;
+  height: 28px;
+  transform: translateX(-50%) rotate(-3deg);
+  border-radius: 9px;
+  background: linear-gradient(160deg, #fff6c4, #f4d566 60%, #e7bd3f);
+  box-shadow: inset 0 -3px 0 rgb(200 150 30 / .45), inset 2px 2px 0 rgb(255 255 255 / .7), 0 3px 6px rgb(120 80 10 / .3);
+  pointer-events: none;
+}
+
+/* controles e avisos */
+[data-skin=toasts] .seg button.on { background: linear-gradient(180deg, var(--butter-1), var(--butter-2)); color: var(--label-ink); }
+[data-skin=toasts] .setup { background: var(--surface); border: 2px dashed var(--scallop); }
+[data-skin=toasts] .toast { background: var(--crust-dark); color: #fbefd9; }
+[data-skin=toasts] .toast.error { background: var(--out); color: #fff; }
+
+/* janelas com borda de toalha xadrez */
+[data-skin=toasts] .modal {
+  border: 10px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(90deg, var(--gingham-strong) 50%, transparent 0) 0 0 / 10px 10px border-box,
+    linear-gradient(var(--gingham-strong) 50%, var(--gingham-base) 0) 0 0 / 10px 10px border-box;
+}
+
+/* telas de entrada: um pratinho creme sobre a toalha */
+[data-skin=toasts] .onb { background: none; }
+[data-skin=toasts] .onb-in {
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
+  padding: clamp(22px, 4vw, 36px);
+  border-radius: 30px;
+  box-shadow: 0 0 0 5px var(--sheet-ring), 0 18px 44px rgb(40 55 120 / .2);
+}
+[data-skin=toasts] .auth-card { border: 5px solid var(--crust); }
+
+@media (max-width: 900px) {
+  [data-skin=toasts] .main { margin: 0; border-radius: 0; box-shadow: none; }
+  [data-skin=toasts] .side { background-color: var(--gingham-base); }
+  [data-skin=toasts] .topbar { background: var(--bg); }
+  [data-skin=toasts] .bottom { border-top: 0; }
+  [data-skin=toasts] .bottom::before {
+    /* renda na borda de cima da barra inferior */
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -8px;
+    height: 8px;
+    background: radial-gradient(circle at 50% 100%, var(--surface) 7px, transparent 7.5px) 0 0 / 16px 8px repeat-x;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-skin=toasts] .nav:hover { transform: none; }
+}
+
+@media print {
+  [data-skin=toasts] body { background: #fff; }
+  [data-skin=toasts] .main { margin: 0; box-shadow: none; }
+  [data-skin=toasts] .hero { background: #fff; }
+  [data-skin=toasts] .hero::after { display: none; }
+}

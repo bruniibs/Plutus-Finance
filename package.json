@@ -1,6 +1,6 @@
 {
   "name": "plutus-finance",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Plutus — gerenciador financeiro pessoal (React + TypeScript)",
   "type": "module",

@@ -44,6 +44,41 @@ function Preview({ p, accent }: { p: Palette; accent: string }) {
   );
 }
 
+/** Miniatura do tema "Toasts": toalha xadrez, renda, folha creme, fatia de pão com manteiga. */
+function ToastsPreview({ p, dark }: { p: Palette; dark: boolean }) {
+  const blue = dark ? "rgba(112,142,222,.22)" : "rgba(88,124,206,.38)";
+  const base = dark ? "#11172b" : "#fdfbf6";
+  return (
+    <svg viewBox="0 0 120 72" className="tp-prev" aria-hidden="true">
+      <defs>
+        <pattern id="tp-gingham" width="8" height="8" patternUnits="userSpaceOnUse">
+          <rect width="8" height="8" fill={base} />
+          <rect width="4" height="8" fill={blue} />
+          <rect width="8" height="4" fill={blue} />
+        </pattern>
+      </defs>
+      <rect width="120" height="72" fill="url(#tp-gingham)" />
+      {Array.from({ length: 9 }, (_, i) => <circle key={i} cx="30" cy={4 + i * 8} r="2.6" fill={dark ? "#2c3b6b" : "#a9bde8"} />)}
+      <circle cx="13" cy="11" r="6" fill="#fff" stroke="#3b5fb8" strokeWidth="1.2" />
+      <rect x="5" y="22" width="19" height="6" rx="2" fill="#f3cf5a" />
+      <rect x="5" y="31" width="19" height="6" rx="2" fill={p.surface} />
+      <rect x="5" y="40" width="19" height="6" rx="2" fill={p.surface} />
+      <rect x="36" y="4" width="80" height="64" rx="7" fill={p.bg} />
+      <path d="M44 34 V20 Q44 10 55 10 Q62 6 76 6 Q90 6 97 10 Q108 10 108 20 V34 Q108 37 105 37 H47 Q44 37 44 34 Z" fill={dark ? "#3b2a1a" : "#f3d29a"} stroke={dark ? "#7a4520" : "#a8642c"} strokeWidth="2.4" />
+      <rect x="70" y="8" width="11" height="6" rx="1.8" fill="#f6dc72" transform="rotate(-4 75 11)" />
+      <rect x="52" y="20" width="30" height="5" rx="2" fill={p.ink} />
+      <rect x="52" y="28" width="44" height="2.6" rx="1.3" fill={dark ? "#cdb08a" : "#6e4a2e"} opacity=".7" />
+      <rect x="44" y="43" width="30" height="20" rx="3" fill={p.surface} stroke={p.line} strokeWidth=".8" />
+      <rect x="47" y="47" width="18" height="1.4" fill={dark ? "#ff94a3" : "#b8283c"} opacity=".7" />
+      <rect x="47" y="52" width="16" height="4" rx="1.5" fill="#2fb487" />
+      <rect x="78" y="43" width="30" height="20" rx="3" fill={p.surface} stroke={p.line} strokeWidth=".8" />
+      <rect x="81" y="47" width="18" height="1.4" fill={dark ? "#ff94a3" : "#b8283c"} opacity=".7" />
+      <rect x="81" y="52" width="16" height="4" rx="1.5" fill="#e0607a" />
+      <rect x="86" y="58" width="18" height="4" rx="2" fill="#d99550" />
+    </svg>
+  );
+}
+
 export function ThemePicker({ mode, value, onChange }: { mode: "system" | "light" | "dark"; value: string; onChange: (key: string) => void }) {
   const dark = useEffectiveDark(mode);
   return (
@@ -54,7 +89,7 @@ export function ThemePicker({ mode, value, onChange }: { mode: "system" | "light
         const on = value === k;
         return (
           <button key={k} type="button" role="radio" aria-checked={on} className={`tp ${on ? "on" : ""}`} onClick={() => onChange(k)}>
-            <Preview p={p} accent={dark ? a.dark : a.light} />
+            {t.skin === "toasts" ? <ToastsPreview p={p} dark={dark} /> : <Preview p={p} accent={dark ? a.dark : a.light} />}
             <span className="tp-txt">
               <strong>{t.name}{on && <LuCheck aria-hidden="true" />}</strong>
               <small>{t.description}</small>
