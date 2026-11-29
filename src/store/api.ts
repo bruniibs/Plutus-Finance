@@ -1,0 +1,43 @@
+import type { AppState } from "../domain/types";
+
+export interface User {
+  id: string;
+  email: string;
+  createdAt: string;
+}
+
+/** status 0 = sem conexão com o servidor. */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public data: any = null) {
+    super(message);
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Sem conexão com o servidor.");
+  }
+  let data: any = null;
+  try { data = await res.json(); } catch { /* resposta sem corpo */ }
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `Erro ${res.status} no servidor.`, data);
+  return data as T;
+}
+
+export const api = {
+  me: () => call<{ user: User }>("GET", "/api/auth/me"),
+  login: (email: string, password: string) => call<{ user: User }>("POST", "/api/auth/login", { email, password }),
+  register: (email: string, password: string) => call<{ user: User }>("POST", "/api/auth/register", { email, password }),
+  logout: () => call<{ ok: true }>("POST", "/api/auth/logout", {}),
+  changePassword: (current: string, next: string) => call<{ ok: true }>("POST", "/api/auth/password", { current, next }),
+  deleteAccount: (password: string) => call<{ ok: true }>("DELETE", "/api/account", { password }),
+  getState: () => call<{ state: unknown; version: number }>("GET", "/api/state"),
+  putState: (version: number, state: AppState | null) => call<{ version: number }>("PUT", "/api/state", { version, state }),
+};

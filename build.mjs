@@ -1,7 +1,9 @@
 // Build do Plutus com esbuild.
 //   node build.mjs          -> dist/index.html (um arquivo só, com JS e CSS embutidos)
-//   node build.mjs --serve  -> servidor local com rebuild automático em http://localhost:5173
+//   node build.mjs --serve  -> desenvolvimento em http://localhost:5173: esbuild com recarregamento
+//                              automático + servidor da API (reinicia sozinho ao mudar server/)
 import * as esbuild from "esbuild";
+import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 
 const serve = process.argv.includes("--serve");
@@ -36,8 +38,17 @@ if (serve) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
   await writeHtml(false);
-  const { port } = await ctx.serve({ servedir: "dist", port: 5173 });
-  console.log(`\n  Plutus rodando em http://localhost:${port}\n`);
+  // o esbuild fica numa porta interna; o servidor da API atende em 5173 e repassa o resto para ele,
+  // assim front e API têm a mesma origem (o cookie de sessão funciona igual à produção)
+  const { port: esPort } = await ctx.serve({ servedir: "dist", port: 5174, host: "127.0.0.1" });
+  const api = spawn(process.execPath, ["--import", "tsx", "--watch-path=server", "--watch-path=src/store", "--watch-path=src/domain", "server/index.ts"], {
+    stdio: "inherit",
+    env: { ...process.env, PORT: process.env.PORT ?? "5173", DEV_PROXY: `http://127.0.0.1:${esPort}` },
+  });
+  const stop = () => { api.kill(); process.exit(0); };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  api.on("exit", (code) => { if (code) console.error(`servidor da API saiu com código ${code}`); });
 } else {
   await esbuild.build(options);
   await writeHtml(true);

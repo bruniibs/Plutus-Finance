@@ -8,6 +8,7 @@ import { useUI } from "../ui";
 import { Button, Field, IconButton, Panel, Segmented, Toggle } from "../components/kit";
 import { downloadText, toCSV } from "../export";
 import { go } from "../router";
+import { AccountPanel } from "../components/AccountPanel";
 
 export function Settings() {
   const { state, run, replace, notify, startEmpty } = useApp();
@@ -46,6 +47,8 @@ export function Settings() {
       <header className="page-h"><div><p className="eyebrow">Preferências</p><h1>Configurações</h1></div></header>
 
       <div className="set-grid">
+        <AccountPanel />
+
         <Panel title="Perfil e região">
           <div className="stackf">
             <Field label="Como quer ser chamada?">{(id) => <input id={id} value={s.userName} onChange={(e) => setS({ userName: e.target.value })} maxLength={30} placeholder="Seu nome" />}</Field>
@@ -91,7 +94,7 @@ export function Settings() {
 
         <Panel title="Seus dados">
           <div className="stackf">
-            <p className="hint">Os dados ficam salvos neste navegador, neste aparelho. Faça backup de vez em quando — é o arquivo que restaura tudo.</p>
+            <p className="hint">Os dados ficam salvos na sua conta, no servidor, e aparecem em qualquer aparelho em que você entrar. O backup é um arquivo com tudo — bom para guardar uma cópia sua ou levar para outra conta.</p>
             <div className="btn-row">
               <Button variant="soft" icon={<LuDownload />} onClick={() => downloadText(`plutus-backup-${todayISO()}.json`, backup(), "application/json")}>Baixar backup</Button>
               <Button variant="soft" icon={<LuCopy />} onClick={() => copy(backup(), "Backup")}>Copiar backup</Button>
@@ -113,12 +116,12 @@ export function Settings() {
             {state.isDemo && <p>Você está usando <b>dados de exemplo</b>. Quando quiser começar de verdade, apague tudo e comece do zero — suas categorias voltam ao padrão.</p>}
             <div className="btn-row">
               <Button variant="danger" onClick={async () => {
-                if (await ui.confirm({ title: "Apagar todos os dados?", danger: true, confirmLabel: "Apagar tudo", text: <>Contas, cartões, lançamentos e categorias deste navegador serão apagados. <b>Não dá para desfazer</b> — baixe um backup antes se quiser guardar algo.</> })) {
+                if (await ui.confirm({ title: "Apagar todos os dados?", danger: true, confirmLabel: "Apagar tudo", text: <>Contas, cartões, lançamentos e categorias da sua conta serão apagados. <b>Não dá para desfazer</b> — baixe um backup antes se quiser guardar algo.</> })) {
                   startEmpty(); notify("Tudo apagado. Comece cadastrando uma conta.");
                 }
               }}>{state.isDemo ? "Apagar exemplo e começar do zero" : "Apagar todos os dados"}</Button>
               <Button onClick={async () => {
-                if (await ui.confirm({ title: "Voltar à tela inicial?", danger: true, confirmLabel: "Sair e apagar", text: "Os dados deste navegador serão apagados e você volta para a escolha entre começar do zero ou explorar o exemplo." })) replace(null);
+                if (await ui.confirm({ title: "Voltar à tela inicial?", danger: true, confirmLabel: "Apagar e voltar", text: "Os dados da sua conta serão apagados e você volta para a escolha entre começar do zero ou explorar o exemplo. Você continua conectado." })) replace(null);
               }}>Voltar à tela de boas-vindas</Button>
             </div>
           </div>

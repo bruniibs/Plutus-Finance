@@ -7,7 +7,7 @@ import type { Grid } from "../domain/importers/csv";
 
 async function inflate(data: Uint8Array): Promise<Uint8Array> {
   const ds = new DecompressionStream("deflate-raw");
-  const stream = new Blob([data]).stream().pipeThrough(ds);
+  const stream = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

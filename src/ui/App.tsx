@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import {
   LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
+  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut,
 } from "react-icons/lu";
 import { ACCENTS } from "../store/defaults";
 import { useStore } from "../store/store";
@@ -23,6 +24,7 @@ import { Calendar } from "./pages/Calendar";
 import { Goals } from "./pages/Goals";
 import { Reports } from "./pages/Reports";
 import { Import } from "./pages/Import";
+import { Loading, Login, Unreachable } from "./pages/Login";
 
 const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "inicio", label: "Visão geral", icon: <LuLayoutDashboard /> },
@@ -62,7 +64,7 @@ function useTheme(theme: string, accent: string) {
 }
 
 function Onboarding() {
-  const { startEmpty, startDemo } = useStore();
+  const { startEmpty, startDemo, localData, importLocal, user, logout } = useStore();
   return (
     <div className="onb">
       <div className="onb-in">
@@ -70,7 +72,14 @@ function Onboarding() {
         <h1>Seu dinheiro, claro em poucos segundos.</h1>
         <p>Contas, cartões, faturas e parcelas num lugar só — e uma projeção de quanto você vai ter nos próximos dias, sem confundir dinheiro disponível com dinheiro previsto.</p>
         <div className="onb-choices">
-          <button className="onb-c primary" onClick={startEmpty}>
+          {localData && (
+            <button className="onb-c primary wide" onClick={importLocal}>
+              <LuHistory size={22} />
+              <strong>Trazer os dados deste navegador</strong>
+              <small>Encontrei dados da versão anterior salvos aqui ({localData.transactions.length} lançamentos, {localData.accounts.length} contas, {localData.cards.length} cartões). Eles passam a ficar na sua conta.</small>
+            </button>
+          )}
+          <button className={`onb-c ${localData ? "" : "primary"}`} onClick={startEmpty}>
             <LuSparkles size={22} />
             <strong>Começar do zero</strong>
             <small>Categorias prontas; você cadastra suas contas e cartões.</small>
@@ -81,7 +90,7 @@ function Onboarding() {
             <small>Seis meses fictícios para testar tudo. Identificados como exemplo e apagáveis a qualquer momento.</small>
           </button>
         </div>
-        <p className="onb-note">Tudo fica salvo só neste navegador. Nenhum banco é conectado e nenhuma senha é pedida.</p>
+        <p className="onb-note">Conectado como <b>{user?.email}</b>. Tudo é salvo na sua conta automaticamente. <button className="linkish" onClick={logout}>Sair</button></p>
       </div>
     </div>
   );
@@ -131,6 +140,9 @@ export function App() {
 
   useEffect(() => setDrawer(false), [route.page, route.param]);
 
+  if (store.session.status === "loading") return <Loading logo={<Logo />} />;
+  if (store.session.status === "unreachable") return <Unreachable logo={<Logo />} />;
+  if (store.session.status === "anon") return <><Login logo={<Logo />} /><Toasts /></>;
   if (!st) return <><Onboarding /><Toasts /></>;
 
   const page = {
@@ -156,6 +168,7 @@ export function App() {
         </nav>
 
         <div className="side-bottom">
+          <SyncBadge />
           <button className="nav" onClick={() => store.run((s) => ({ ...s, settings: { ...s.settings, hideValues: !hide } }))}>
             {hide ? <LuEyeOff /> : <LuEye />}<span>{hide ? "Mostrar valores" : "Ocultar valores"}</span>
           </button>
@@ -168,6 +181,7 @@ export function App() {
         <div className="topbar only-m">
           <IconButton label="Menu" onClick={() => setDrawer(true)}><LuMenu /></IconButton>
           <Logo />
+          {(store.sync === "retrying" || store.sync === "error") && <span className="sync-dot" role="status" aria-label="Mudanças ainda não salvas" title="Mudanças ainda não salvas"><LuCloudOff /></span>}
           <IconButton label={hide ? "Mostrar valores" : "Ocultar valores"} onClick={() => store.run((s) => ({ ...s, settings: { ...s.settings, hideValues: !hide } }))}>{hide ? <LuEyeOff /> : <LuEye />}</IconButton>
         </div>
         {st.isDemo && (
@@ -190,6 +204,22 @@ export function App() {
       {ui.txForm && <TxForm key={ui.txForm.txId ?? "new"} />}
       {ui.pay && <PayForm />}
       <Toasts />
+    </div>
+  );
+}
+
+function SyncBadge() {
+  const { sync, user, logout } = useStore();
+  const info = {
+    saved: { icon: <LuCloud />, text: "Salvo na sua conta" },
+    saving: { icon: <LuLoaderCircle className="spin" />, text: "Salvando…" },
+    retrying: { icon: <LuCloudOff />, text: "Sem conexão — tentando salvar" },
+    error: { icon: <LuCloudOff />, text: "Não foi possível salvar" },
+  }[sync];
+  return (
+    <div className={`sync sync-${sync}`} role="status" title={user?.email}>
+      {info.icon}<span>{info.text}</span>
+      <button className="sync-out" aria-label="Sair da conta" title="Sair" onClick={logout}><LuLogOut /></button>
     </div>
   );
 }

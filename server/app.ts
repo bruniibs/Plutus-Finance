@@ -1,0 +1,273 @@
+import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import { extname, join, normalize, resolve, sep } from "node:path";
+import type { DB } from "./db";
+import * as auth from "./auth";
+import { migrate } from "../src/store/migrate";
+
+export interface AppOptions {
+  db: DB;
+  /** Pasta com o front já compilado (dist). */
+  staticDir?: string;
+  /** Em desenvolvimento: repassa tudo que não é /api para o servidor do esbuild. */
+  devProxy?: string;
+  /** Cookie só por HTTPS (ligar em produção atrás de HTTPS). */
+  secureCookies?: boolean;
+  /** Confiar em X-Forwarded-For (só atrás de um proxy reverso). */
+  trustProxy?: boolean;
+  /** Tamanho máximo do corpo da requisição, em bytes. */
+  maxBody?: number;
+}
+
+const COOKIE = "plutus_sid";
+
+class HttpError extends Error {
+  constructor(public status: number, message: string, public extra?: Record<string, unknown>) {
+    super(message);
+  }
+}
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".map": "application/json", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json",
+};
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (header ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+
+function send(res: ServerResponse, status: number, body?: unknown, headers: Record<string, string | string[]> = {}) {
+  const json = body === undefined ? "" : JSON.stringify(body);
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers });
+  res.end(json);
+}
+
+async function readJson(req: IncomingMessage, max: number): Promise<any> {
+  const type = req.headers["content-type"] ?? "";
+  // exigir JSON também protege contra formulários enviados de outros sites (CSRF)
+  if (!type.toLowerCase().startsWith("application/json")) throw new HttpError(415, "Envie os dados como JSON.");
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const c of req) {
+    size += (c as Buffer).length;
+    if (size > max) throw new HttpError(413, "Os dados são grandes demais para salvar.");
+    chunks.push(c as Buffer);
+  }
+  if (!size) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    throw new HttpError(400, "JSON inválido.");
+  }
+}
+
+export function createApp(opts: AppOptions) {
+  const { db } = opts;
+  const maxBody = opts.maxBody ?? 25 * 1024 * 1024;
+  const loginThrottle = new auth.Throttle(8); // por IP + e-mail
+  const ipThrottle = new auth.Throttle(60); // por IP (várias contas, mesma rede)
+  const staticRoot = opts.staticDir ? resolve(opts.staticDir) : null;
+
+  const cookie = (token: string, maxAgeSec: number) =>
+    `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${opts.secureCookies ? "; Secure" : ""}`;
+  const sessionCookie = (token: string) => cookie(token, auth.SESSION_DAYS * 86400);
+  const clearCookie = () => cookie("", 0);
+
+  const clientIp = (req: IncomingMessage) =>
+    (opts.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() : "") || req.socket.remoteAddress || "?";
+
+  function requireUser(req: IncomingMessage) {
+    const token = parseCookies(req.headers.cookie)[COOKIE];
+    const user = auth.sessionUser(db, token);
+    if (!user) throw new HttpError(401, "Entre na sua conta para continuar.");
+    return { user, token: token! };
+  }
+
+  function getState(userId: string): { state: unknown; version: number } {
+    const row = db.prepare("SELECT data, version FROM states WHERE user_id = ?").get(userId) as { data: string | null; version: number } | undefined;
+    return { state: row?.data ? JSON.parse(row.data) : null, version: row?.version ?? 0 };
+  }
+
+  async function api(req: IncomingMessage, res: ServerResponse, path: string) {
+    const method = req.method ?? "GET";
+    if (method !== "GET" && method !== "HEAD") {
+      // pedido vindo de outra origem: recusa (o cookie SameSite=Lax já barra a maior parte)
+      const origin = req.headers.origin;
+      if (origin) {
+        let host = "";
+        try { host = new URL(origin).host; } catch { /* inválido */ }
+        if (host !== req.headers.host) throw new HttpError(403, "Origem não permitida.");
+      }
+    }
+    const route = `${method} ${path}`;
+
+    switch (route) {
+      case "GET /api/health":
+        return send(res, 200, { ok: true });
+
+      case "POST /api/auth/register": {
+        const body = await readJson(req, 16 * 1024);
+        const email = auth.normalizeEmail(body.email);
+        if (!auth.validEmail(email)) throw new HttpError(400, "Informe um e-mail válido.");
+        const pw = auth.passwordProblem(body.password);
+        if (pw) throw new HttpError(400, pw);
+        if (auth.findUserByEmail(db, email)) throw new HttpError(409, "Já existe uma conta com esse e-mail. Tente entrar.");
+        const user = await auth.createUser(db, email, body.password);
+        const token = auth.createSession(db, user.id);
+        return send(res, 201, { user }, { "Set-Cookie": sessionCookie(token) });
+      }
+
+      case "POST /api/auth/login": {
+        const body = await readJson(req, 16 * 1024);
+        const email = auth.normalizeEmail(body.email);
+        const key = `${clientIp(req)}|${email}`;
+        if (loginThrottle.blocked(key) || ipThrottle.blocked(clientIp(req)))
+          throw new HttpError(429, "Muitas tentativas. Espere alguns minutos e tente de novo.");
+        const row = email ? auth.findUserByEmail(db, email) : undefined;
+        const ok = await auth.verifyPassword(typeof body.password === "string" ? body.password : "", row?.password_hash ?? (await auth.dummyPasswordHash()));
+        if (!row || !ok) {
+          loginThrottle.fail(key);
+          ipThrottle.fail(clientIp(req));
+          throw new HttpError(401, "E-mail ou senha incorretos.");
+        }
+        loginThrottle.reset(key);
+        auth.purgeExpiredSessions(db);
+        const token = auth.createSession(db, row.id);
+        return send(res, 200, { user: auth.publicUser(row) }, { "Set-Cookie": sessionCookie(token) });
+      }
+
+      case "POST /api/auth/logout": {
+        const token = parseCookies(req.headers.cookie)[COOKIE];
+        if (token) auth.deleteSession(db, token);
+        return send(res, 200, { ok: true }, { "Set-Cookie": clearCookie() });
+      }
+
+      case "GET /api/auth/me": {
+        const { user } = requireUser(req);
+        return send(res, 200, { user });
+      }
+
+      case "POST /api/auth/password": {
+        const { user, token } = requireUser(req);
+        const body = await readJson(req, 16 * 1024);
+        const row = auth.findUserById(db, user.id)!;
+        if (!(await auth.verifyPassword(typeof body.current === "string" ? body.current : "", row.password_hash)))
+          throw new HttpError(400, "A senha atual não confere.");
+        const pw = auth.passwordProblem(body.next);
+        if (pw) throw new HttpError(400, pw);
+        await auth.setPassword(db, user.id, body.next);
+        auth.deleteOtherSessions(db, user.id, token);
+        return send(res, 200, { ok: true });
+      }
+
+      case "DELETE /api/account": {
+        const { user } = requireUser(req);
+        const body = await readJson(req, 16 * 1024);
+        const row = auth.findUserById(db, user.id)!;
+        if (!(await auth.verifyPassword(typeof body.password === "string" ? body.password : "", row.password_hash)))
+          throw new HttpError(400, "Senha incorreta.");
+        db.prepare("DELETE FROM users WHERE id = ?").run(user.id); // sessões e dados vão junto (ON DELETE CASCADE)
+        return send(res, 200, { ok: true }, { "Set-Cookie": clearCookie() });
+      }
+
+      case "GET /api/state": {
+        const { user } = requireUser(req);
+        return send(res, 200, getState(user.id));
+      }
+
+      case "PUT /api/state": {
+        const { user } = requireUser(req);
+        const body = await readJson(req, maxBody);
+        if (!Number.isInteger(body.version)) throw new HttpError(400, "Versão ausente.");
+        let data: string | null = null;
+        if (body.state !== null) {
+          try {
+            data = JSON.stringify(migrate(body.state));
+          } catch (e) {
+            throw new HttpError(400, e instanceof Error ? e.message : "Dados inválidos.");
+          }
+        }
+        // leitura + escrita na mesma transação: duas gravações com a mesma versão nunca passam as duas
+        db.exec("BEGIN IMMEDIATE");
+        let open = true;
+        try {
+          const cur = getState(user.id);
+          if (cur.version !== body.version) throw new HttpError(409, "Seus dados foram alterados em outra aba ou aparelho.", cur);
+          const version = cur.version + 1;
+          db.prepare(
+            "INSERT INTO states (user_id, data, version, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, version = excluded.version, updated_at = excluded.updated_at",
+          ).run(user.id, data, version, new Date().toISOString());
+          db.exec("COMMIT");
+          open = false;
+          return send(res, 200, { version });
+        } finally {
+          if (open) db.exec("ROLLBACK");
+        }
+      }
+    }
+    throw new HttpError(404, "Rota não encontrada.");
+  }
+
+  async function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
+    if (opts.devProxy) {
+      const target = new URL(req.url ?? "/", opts.devProxy);
+      const p = httpRequest(target, { method: req.method, headers: { ...req.headers, host: target.host } }, (r) => {
+        res.writeHead(r.statusCode ?? 502, r.headers);
+        r.pipe(res);
+      });
+      p.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end("Servidor de desenvolvimento indisponível."); });
+      req.pipe(p);
+      return;
+    }
+    if (!staticRoot || (req.method !== "GET" && req.method !== "HEAD")) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end(staticRoot ? "Não encontrado." : "Front-end não compilado. Rode npm run build.");
+    }
+    let file = resolve(staticRoot, "." + normalize(decodeURIComponent(path)));
+    if (file !== staticRoot && !file.startsWith(staticRoot + sep)) file = join(staticRoot, "index.html");
+    try {
+      const st = await stat(file);
+      if (st.isDirectory()) file = join(file, "index.html");
+    } catch {
+      file = join(staticRoot, "index.html"); // rotas do app caem no index
+    }
+    try {
+      const content = await readFile(file);
+      const isHtml = extname(file) === ".html";
+      res.writeHead(200, {
+        "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
+        "Cache-Control": isHtml ? "no-cache" : "public, max-age=3600",
+      });
+      res.end(req.method === "HEAD" ? undefined : content);
+    } catch {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Front-end não compilado. Rode npm run build.");
+    }
+  }
+
+  return async function handle(req: IncomingMessage, res: ServerResponse) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("X-Frame-Options", "DENY");
+    const path = (req.url ?? "/").split("?")[0];
+    if (!path.startsWith("/api/")) return serveStatic(req, res, path);
+    try {
+      await api(req, res, path);
+    } catch (e) {
+      if (e instanceof HttpError) return send(res, e.status, { error: e.message, ...e.extra });
+      console.error(e);
+      send(res, 500, { error: "Erro interno no servidor." });
+    }
+  };
+}
+
+export function startServer(opts: AppOptions & { port: number; host?: string }) {
+  const server = createServer(createApp(opts));
+  return new Promise<typeof server>((ok) => server.listen(opts.port, opts.host ?? "127.0.0.1", () => ok(server)));
+}

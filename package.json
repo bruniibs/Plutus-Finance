@@ -1,13 +1,14 @@
 {
   "name": "plutus-finance",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "Plutus — gerenciador financeiro pessoal (React + TypeScript)",
   "type": "module",
   "scripts": {
     "dev": "node build.mjs --serve",
+    "start": "tsx server/index.ts",
     "build": "node build.mjs",
-    "test": "tsx --test src/domain/*.test.ts src/store/*.test.ts",
+    "test": "tsx --test src/domain/*.test.ts src/store/*.test.ts server/*.test.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -15,6 +16,7 @@
     "react-dom": "^19.2.0",
     "react-icons": "^5.5.0"
   },
+  "engines": { "node": ">=22.13" },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.0",

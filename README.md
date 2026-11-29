@@ -8,13 +8,26 @@ dinheiro **disponível**, **comprometido** e **previsto**.
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 com recarregamento automático
-npm test           # testes das regras financeiras
+npm run dev        # http://localhost:5173 — front com recarregamento automático + API
+npm test           # testes das regras financeiras e da API
 npm run typecheck  # checagem de tipos
 npm run build      # gera dist/index.html (arquivo único)
+npm start          # produção: API + dist/ em http://localhost:3000 (rode o build antes)
 ```
 
-## O que tem nesta versão (v0.7)
+Requer Node 22.13 ou mais novo (o banco usa o `node:sqlite`, que já vem no Node — sem dependência nativa).
+O Node avisa que o SQLite é "experimental"; é esperado.
+
+Variáveis de ambiente do servidor: `PORT`, `HOST` (padrão `127.0.0.1`), `PLUTUS_DB` (padrão `data/plutus.db`),
+`PLUTUS_SECURE_COOKIES=1` (ligue ao publicar atrás de HTTPS) e `PLUTUS_TRUST_PROXY=1` (só atrás de proxy reverso).
+
+## O que tem nesta versão (v0.8)
+
+- **Contas de usuário e servidor** (v0.8): cadastro e login por e-mail e senha; dados guardados no servidor (SQLite),
+  isolados por usuário e acessíveis de qualquer aparelho; salvamento automático com indicador (salvo / salvando / sem conexão);
+  proteção contra gravação concorrente (duas abas ou aparelhos: a versão mais recente vence e o app avisa); ao voltar para a aba,
+  busca o que mudou em outro lugar; trocar senha (encerra as outras sessões), sair e excluir a conta;
+  na primeira entrada, oferece trazer os dados que estavam salvos só no navegador (versão anterior).
 
 - **Visão geral**: disponível agora, faixa do dinheiro (disponível / comprometido / previsto em 30 dias),
   "livre para gastar", observações automáticas e widgets reorganizáveis e ocultáveis.
@@ -71,6 +84,19 @@ Tudo em `src/domain/` — funções puras, sem React, cobertas por testes.
 | Orçamento: gasto = pago + cartão (mês da fatura) − estornos; previsto separado | `budget.ts` |
 | Recorrência: ocorrência = (regra, data); gerar de novo nunca duplica; excluída não volta | `recurrence.ts` |
 
+### Segurança (`server/`)
+
+| Regra | Onde |
+|---|---|
+| Senha com scrypt e sal por usuário; nunca em texto | `auth.ts` |
+| Sessão: token aleatório em cookie HttpOnly + SameSite=Lax; no banco só o hash; 30 dias, renovada com o uso | `auth.ts` |
+| Toda rota de dados exige sessão e usa só o id do usuário da sessão | `app.ts` |
+| CSRF: escrita só com corpo JSON e origem igual à do servidor | `app.ts` |
+| Login: mesma resposta para e-mail inexistente e senha errada; limite de tentativas por conta e por IP | `app.ts` |
+| Gravação com versão: versão desatualizada é recusada (409) dentro de uma transação | `app.ts` |
+| Dados recebidos passam pela mesma validação/migração do backup | `src/store/migrate.ts` |
+| Excluir conta apaga sessões e dados (ON DELETE CASCADE) | `db.ts` |
+
 Validações (valor > 0, origem ≠ destino, pagamento ≤ restante da fatura, estorno ≤ compra,
 conta com histórico não é excluída…) ficam em `src/store/actions.ts`.
 
@@ -79,19 +105,23 @@ conta com histórico não é excluída…) ficam em `src/store/actions.ts`.
 ```
 src/
   domain/   regras financeiras puras + testes
-  store/    estado, ações validadas, persistência (localStorage), dados de exemplo
+  store/    estado, ações validadas, sincronização com a API, dados de exemplo
   ui/       React: páginas, componentes, gráficos em SVG
+server/     API HTTP (node:http), autenticação, SQLite + testes
 ```
 
-A persistência está isolada em `store/store.tsx`. Trocar localStorage por uma API com banco e
-login (fase de segurança/multiusuário) não exige mexer nas telas nem nas regras.
+As regras financeiras rodam no navegador sobre um documento por usuário (`AppState`); o servidor guarda esse
+documento com número de versão, autentica e isola. A persistência no cliente fica em `store/store.tsx` — as telas e
+as regras não sabem que existe servidor. Se um dia for preciso consultar dados no servidor (ex.: Life OS,
+relatórios por e-mail), o documento pode ser normalizado em tabelas sem mudar a API das telas.
 
 ## Próximas fases
 
-1. Orçamentos mensais por categoria
-2. Calendário financeiro
-3. Metas
-4. Relatórios com períodos personalizados + PDF
-5. Importação de CSV com mapeamento de colunas
-6. Backend (API + banco), autenticação, isolamento por usuário
+1. ~~Orçamentos mensais por categoria~~ (v0.3)
+2. ~~Calendário financeiro~~ (v0.4)
+3. ~~Metas~~ (v0.5)
+4. ~~Relatórios com períodos personalizados + PDF~~ (v0.6)
+5. ~~Importação de CSV com mapeamento de colunas~~ (v0.7)
+6. ~~Backend (API + banco), autenticação, isolamento por usuário~~ (v0.8) — falta: recuperar senha por e-mail,
+   publicar (HTTPS) e uso offline com fila de alterações
 7. Integração com o Life OS

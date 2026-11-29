@@ -262,7 +262,7 @@ export function Import() {
       {st && st.transactions.length === 0 && (
         <Panel><Empty title="Esse extrato não tem transações" text={st.balance != null ? `O arquivo só traz o saldo: ${formatBRL(st.balance)} em ${formatDate(st.balanceDate)}. Exporte um período com movimentações — ou use esse saldo para acertar a conta.` : "Exporte um período com movimentações."}
           action={st.kind === "bank" && st.balance != null && st.balanceDate && target?.kind === "account" ? (
-            <Button variant="soft" onClick={() => run((s) => A.matchBankBalance(s, target.accountId, st.balance!, st.balanceDate!), `Saldo ajustado: ${formatBRL(st.balance)} em ${formatDate(st.balanceDate)}.`, { undoable: true })}>
+            <Button variant="soft" onClick={() => run((s) => A.matchBankBalance(s, target.accountId, st.balance!, st.balanceDate!), `Saldo ajustado: ${formatBRL(st.balance!)} em ${formatDate(st.balanceDate)}.`, { undoable: true })}>
               Ajustar “{state.accounts.find((a) => a.id === target.accountId)?.name}” para {formatBRL(st.balance)} em {formatDate(st.balanceDate)}
             </Button>
           ) : undefined} /></Panel>
