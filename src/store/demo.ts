@@ -8,7 +8,8 @@ import type { AppState, Category, ISODate } from "../domain/types";
 import { addMonthsToKey, clampDay, monthKey, parseMonth } from "../domain/dates";
 import { summarizeInvoice } from "../domain/invoices";
 import { emptyState, uid } from "./defaults";
-import { addGoalEntry, saveGoal, type GoalInput, payInvoice, setBudget, saveAccount, saveCard, saveCardPurchase, saveRecurrence, saveTransaction, type RecurrenceInput, type TxInput } from "./actions";
+import { syncRecurrences } from "../domain/recurrence";
+import { addGoalEntry, registerDebtPayment, saveDebt, saveGoal, type DebtInput, type GoalInput, payInvoice, setBudget, saveAccount, saveCard, saveCardPurchase, saveRecurrence, saveTransaction, type RecurrenceInput, type TxInput } from "./actions";
 
 export function buildDemo(today: ISODate): AppState {
   let s = emptyState();
@@ -39,7 +40,7 @@ export function buildDemo(today: ISODate): AppState {
   };
   const d0 = (d: number) => { const { y, m } = parseMonth(first); return clampDay(y, m, d); };
   // Contas fixas e assinaturas viram recorrências (as passadas já entram como pagas)
-  rec({ name: "Salário", kind: "income", amount: 180000, startDate: d0(5), categoryId: cat("Salário") });
+  rec({ name: "Salário", kind: "income", amount: 260000, startDate: d0(5), categoryId: cat("Salário") });
   rec({ name: "Adiantamento", kind: "income", amount: 80000, startDate: d0(20), categoryId: cat("Adiantamento") });
   rec({ name: "Mensalidade faculdade", amount: 54900, startDate: d0(10), categoryId: cat("Mensalidade"), paymentMethod: "Boleto" });
   rec({ name: "Internet", amount: 9990, startDate: d0(15), categoryId: cat("Internet"), paymentMethod: "Débito automático" });
@@ -88,6 +89,26 @@ export function buildDemo(today: ISODate): AppState {
     if (i === -1) purchase(27, "Mesa digitalizadora", 89000, "Equipamentos", c1, 5);
     if (i === 0) purchase(1, "Skincare", 15800, "Cuidados pessoais", c2, 2);
   }
+
+  // Dívidas: as parcelas são recorrências; as já vencidas entram como pagas
+  const debt = (d: Partial<DebtInput>) => {
+    s = saveDebt(s, {
+      name: "", creditor: "", kind: "emprestimo", color: "#b4532f", icon: "landmark", originalAmount: null, balance: 0, balanceDate: today,
+      monthlyRate: null, installment: null, dueDay: null, installmentsLeft: null, accountId: main, categoryId: null, notes: "", ...d,
+    }, today);
+    const created = s.debts[s.debts.length - 1];
+    if (created.recurrenceId) {
+      const recId = created.recurrenceId;
+      s = { ...s, recurrences: s.recurrences.map((r) => (r.id === recId ? { ...r, since: r.startDate } : r)) };
+      s = syncRecurrences(s, today, uid);
+      s = { ...s, transactions: s.transactions.map((t) => (t.recurrence?.id === recId && t.date < today ? { ...t, status: "paid", paidAt: t.date } : t)) };
+    }
+    return created.id;
+  };
+  debt({ name: "Empréstimo pessoal", creditor: "Banco Aurora", originalAmount: 800000, balance: 640000, balanceDate: d0(1), monthlyRate: 3.2, installment: 42000, dueDay: 15, installmentsLeft: 24, color: "#b4532f", icon: "landmark" });
+  debt({ name: "Parcelamento da fatura", creditor: "Lis", kind: "cartao", balance: 180000, balanceDate: dayIn(addMonthsToKey(curKey, -2), 1), monthlyRate: 8.9, installment: 30000, dueDay: 2, color: "#2f3a56", icon: "card", notes: "Fatura de agosto parcelada no app" });
+  const mom = debt({ name: "Dinheiro da mãe", creditor: "Mãe", kind: "pessoa", originalAmount: 200000, balance: 200000, balanceDate: d0(1), color: "#ec6b8f", icon: "hand-coins", notes: "Sem pressa, sem juros" });
+  for (const [k, amount] of [[-3, 30000], [-1, 20000]] as const) s = registerDebtPayment(s, mom, { amount, date: dayIn(addMonthsToKey(curKey, k), 20), accountId: main, note: "" }, today);
 
   // Orçamentos de exemplo: valem do primeiro mês até o próximo
   for (const [name, amount] of [["Alimentação", 55000], ["Transporte", 20000], ["Lazer", 25000], ["Compras", 30000], ["Assinaturas", 15000], ["Saúde", 15000], ["Tecnologia", 40000]] as const) {

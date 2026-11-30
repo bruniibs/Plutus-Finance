@@ -50,7 +50,13 @@ Backup: Configurações → Seus dados → Baixar backup.
 
 Também há um `Dockerfile` para quem preferir outro serviço com Docker.
 
-## O que tem nesta versão (v0.11)
+## O que tem nesta versão (v0.12)
+
+- **Dívidas** (v0.12): empréstimos, financiamentos, parcelamento de fatura, cheque especial, dívidas com pessoas e acordos.
+  Saldo devedor estimado com juros mensais e ajustável pelo valor do credor; parcela vira recorrência (entra no calendário,
+  fluxo de caixa e contas a pagar) e pagá-la abate o saldo; pagamentos avulsos/amortizações viram despesas reais (categoria Dívidas);
+  previsão de quitação e juros até lá, alerta quando a parcela não cobre os juros, gráfico do saldo caindo;
+  plano para quitar várias dívidas comparando avalanche (juros mais altos primeiro) e bola de neve (menor dívida primeiro).
 
 - **Tema Toasts** (v0.11): café da manhã no piquenique — toalha xadrez azul com migalhas, barra lateral com renda e
   pesponto, saldo numa fatia de pão com manteiga, botões torradinhos e cor de manteiga, cartões estilo ficha de receita,
@@ -128,6 +134,8 @@ Tudo em `src/domain/` — funções puras, sem React, cobertas por testes.
 | Calendário: evento no dia em que o dinheiro se move; compra no cartão é informativa (sai na fatura) | `calendar.ts` |
 | Orçamento: gasto = pago + cartão (mês da fatura) − estornos; previsto separado | `budget.ts` |
 | Recorrência: ocorrência = (regra, data); gerar de novo nunca duplica; excluída não volta | `recurrence.ts` |
+| Dívida: saldo = último valor conhecido + juros mensais − pagamentos pagos (lançamentos ligados ou da recorrência da parcela) | `debts.ts` |
+| Plano de quitação: orçamento mensal constante; parcela de dívida quitada reforça a próxima | `debts.ts` |
 
 ### Segurança (`server/`)
 

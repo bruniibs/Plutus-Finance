@@ -805,3 +805,38 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
   .imp-bar { bottom: 80px; }
 }
 .goal-jar { display: none; } /* pote de geleia: só no tema Toasts */
+
+/* ---------- dívidas ---------- */
+.debt { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; border-top: 4px solid var(--c); }
+.debt.archived { opacity: .7; }
+.debt-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 6px; border: 0; background: none; text-align: left; width: 100%; }
+.debt-head .badge { align-self: flex-start; }
+.debt-title { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.debt-title strong { font-size: 16.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debt-title small { color: var(--ink-3); font-size: 12.5px; }
+.debt-body { padding: 6px 16px 16px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.debt-nums { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.debt-nums small { display: block; color: var(--ink-3); font-size: 12.5px; }
+.debt-of { color: var(--ink-2); font-size: 14px; padding-bottom: 3px; }
+.debt-line { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.debt.done .debt-nums .n2 { color: var(--in); }
+.warn-ic { color: var(--out); vertical-align: -2px; }
+.debt-inst { border: 1px dashed var(--line); border-radius: 14px; padding: 10px 14px 12px; margin: 0; display: grid; gap: 8px; }
+.debt-inst legend { padding: 0 6px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.debt-alert { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; }
+.debt-alert span { display: flex; gap: 8px; align-items: flex-start; flex: 1 1 260px; }
+.debt-alert svg { flex: none; margin-top: 2px; }
+.debt-alert.bad { background: color-mix(in srgb, var(--out) 10%, var(--surface)); color: var(--ink); }
+.debt-alert.bad svg { color: var(--out); }
+.debt-alert.ok { background: color-mix(in srgb, var(--in) 10%, var(--surface)); }
+.debt-alert.ok svg { color: var(--in); }
+.plan-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 22px; align-items: start; }
+.plan-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; counter-reset: plan; }
+.plan-order li { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-top: 1px solid var(--line); counter-increment: plan; }
+.plan-order li::before { content: counter(plan); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: var(--accent-soft); color: var(--accent); flex: none; }
+.plan-order .po-txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.plan-order li small { color: var(--ink-3); }
+.plan-order li b { font-size: 13.5px; white-space: nowrap; }
+@media (max-width: 900px) { .plan-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .grid3 { grid-template-columns: minmax(0, 1fr); } }

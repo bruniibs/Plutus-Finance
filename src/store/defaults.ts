@@ -72,6 +72,7 @@ const EXPENSE: Seed[] = [
   ["Academia", "dumbbell", "#3fbf9f"],
   ["Pets", "paw", "#a0785a"],
   ["Contas e serviços", "receipt", "#6b7a99", ["Energia", "Água", "Internet", "Celular"]],
+  ["Dívidas", "landmark", "#b4532f"],
   ["Outras despesas", "more", "#a8b4d6"],
 ];
 
@@ -99,6 +100,7 @@ export function emptyState(): AppState {
     recurrences: [],
     budgets: [],
     goals: [],
+    debts: [],
     settings: defaultSettings(),
   };
 }

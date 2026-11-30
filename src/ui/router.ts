@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
 /** Rotas simples por hash (#lancamentos). O parâmetro (ex.: id do cartão) fica em memória. */
-export type Page = "inicio" | "lancamentos" | "contas" | "cartoes" | "fluxo" | "calendario" | "orcamentos" | "metas" | "relatorios" | "recorrencias" | "categorias" | "importar" | "config";
-export const PAGES: Page[] = ["inicio", "lancamentos", "contas", "cartoes", "fluxo", "calendario", "orcamentos", "metas", "relatorios", "recorrencias", "categorias", "importar", "config"];
+export type Page = "inicio" | "lancamentos" | "contas" | "cartoes" | "fluxo" | "calendario" | "orcamentos" | "metas" | "dividas" | "relatorios" | "recorrencias" | "categorias" | "importar" | "config";
+export const PAGES: Page[] = ["inicio", "lancamentos", "contas", "cartoes", "fluxo", "calendario", "orcamentos", "metas", "dividas", "relatorios", "recorrencias", "categorias", "importar", "config"];
 
 let param: string | null = null;
 const listeners = new Set<() => void>();

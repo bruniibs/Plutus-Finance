@@ -22,6 +22,7 @@ export function migrate(raw: unknown): AppState {
     budgets: Array.isArray(s.budgets) ? s.budgets : [],
     goals: (Array.isArray(s.goals) ? s.goals : []).map((g) => Object.assign({ entries: [], image: null, archived: false, description: "" }, g)),
     recurrences: (Array.isArray(s.recurrences) ? s.recurrences : []).map((r) => Object.assign({ skipped: [], custom: null, tags: [], notes: "" }, r)),
+    debts: (Array.isArray(s.debts) ? s.debts : []).map((d) => Object.assign({ adjustments: [], archived: false, notes: "", recurrenceId: null }, d)),
     settings: { ...defaults, ...s.settings, widgets },
   };
 }

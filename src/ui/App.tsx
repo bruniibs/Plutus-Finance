@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useState } from "react";
 import {
   LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
-  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload,
+  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload, LuHandCoins,
 } from "react-icons/lu";
 import { applyLook, rememberedLook, type Look } from "./themes";
 import { useStore } from "../store/store";
@@ -24,6 +24,7 @@ import { Calendar } from "./pages/Calendar";
 import { Goals } from "./pages/Goals";
 import { Reports } from "./pages/Reports";
 import { Import } from "./pages/Import";
+import { Debts } from "./pages/Debts";
 import { Loading, Login, Unreachable } from "./pages/Login";
 import { useAppUpdated, useInstall } from "./pwa";
 
@@ -36,6 +37,7 @@ const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "calendario", label: "Calendário", icon: <LuCalendarDays /> },
   { page: "orcamentos", label: "Orçamentos", icon: <LuPiggyBank /> },
   { page: "metas", label: "Metas", icon: <LuTarget /> },
+  { page: "dividas", label: "Dívidas", icon: <LuHandCoins /> },
   { page: "relatorios", label: "Relatórios", icon: <LuChartColumn /> },
   { page: "recorrencias", label: "Recorrências", icon: <LuRepeat /> },
   { page: "categorias", label: "Categorias", icon: <LuTags /> },
@@ -163,7 +165,7 @@ export function App() {
 
   const page = {
     inicio: <Dashboard />, lancamentos: <Transactions />, contas: <Accounts />, cartoes: <Cards />,
-    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, config: <Settings />,
+    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, dividas: <Debts />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, config: <Settings />,
   }[route.page];
 
   const hide = st.settings.hideValues;

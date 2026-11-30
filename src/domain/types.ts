@@ -96,6 +96,7 @@ export interface Transaction {
   refundOf?: string | null; // estorno: groupId (ou id) da compra original
   recurrence?: { id: string; date: ISODate } | null; // gerado por uma recorrência (id + data da ocorrência)
   importKey?: string | null; // impressão digital da linha importada (evita importar duas vezes)
+  debtId?: string | null; // pagamento de uma dívida (abate o saldo devedor quando pago)
   createdAt: string;
 }
 
@@ -174,6 +175,44 @@ export interface Goal {
   createdAt: ISODate;
 }
 
+export type DebtKind = "emprestimo" | "financiamento" | "cartao" | "cheque_especial" | "pessoa" | "acordo" | "outra";
+
+/** "O banco diz que o saldo devedor em tal data é X": substitui a estimativa a partir dessa data. */
+export interface DebtAdjustment {
+  id: string;
+  date: ISODate;
+  balance: Cents;
+  note: string;
+}
+
+/**
+ * Dívida. O saldo devedor parte de `balance` em `balanceDate` (ou do último ajuste),
+ * cresce com os juros do mês (se informados) e cai com cada pagamento pago ligado a ela:
+ * lançamentos com `debtId` ou gerados pela recorrência da parcela (`recurrenceId`).
+ */
+export interface Debt {
+  id: string;
+  name: string;
+  creditor: string;
+  kind: DebtKind;
+  color: string;
+  icon: string;
+  originalAmount: Cents | null; // valor contratado (para mostrar o progresso)
+  balance: Cents; // saldo devedor em balanceDate
+  balanceDate: ISODate;
+  monthlyRate: number | null; // juros em % ao mês (ex.: 2.5)
+  installment: Cents | null; // parcela mensal
+  dueDay: number | null; // dia do vencimento da parcela
+  installmentsLeft: number | null; // parcelas restantes (null = até quitar)
+  accountId: string | null; // conta de onde sai o pagamento
+  categoryId: string | null;
+  recurrenceId: string | null; // recorrência que gera as parcelas
+  adjustments: DebtAdjustment[];
+  notes: string;
+  archived: boolean;
+  createdAt: ISODate;
+}
+
 /** Como ler um CSV/planilha de um banco (lembrado pelo cabeçalho do arquivo). */
 export interface ImportProfile {
   date: number;
@@ -219,5 +258,6 @@ export interface AppState {
   recurrences: Recurrence[];
   budgets: Budget[];
   goals: Goal[];
+  debts: Debt[];
   settings: Settings;
 }

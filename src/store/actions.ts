@@ -4,13 +4,14 @@
  * Se algo estiver errado, a ação lança um Error com mensagem em português,
  * e a interface mostra essa mensagem sem alterar nada.
  */
-import type { Account, AppState, Budget, Card, Goal, GoalEntry, Category, Cents, ISODate, MonthKey, Recurrence, Transaction, TxKind, TxStatus } from "../domain/types";
+import type { Account, AppState, Budget, Card, Debt, Goal, GoalEntry, Category, Cents, ISODate, MonthKey, Recurrence, Transaction, TxKind, TxStatus } from "../domain/types";
 import { occurrenceTx, syncRecurrences } from "../domain/recurrence";
 import { goalSaved } from "../domain/goals";
+import { debtStatus, nextDueDate } from "../domain/debts";
 import { findInstallmentGroup, type ImportRow, type ImportTarget } from "../domain/importers/plan";
 import { accountEffect as accountEffectOf } from "../domain/ledger";
 import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
-import { addMonthsToKey } from "../domain/dates";
+import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
 import { uid } from "./defaults";
 
 export class ValidationError extends Error {}
@@ -561,6 +562,170 @@ export function deleteGoalEntry(s: AppState, goalId: string, entryId: string): A
 /** Exclui a meta. Transferências já feitas continuam (o dinheiro realmente se moveu). */
 export function deleteGoal(s: AppState, goalId: string): AppState {
   return { ...s, goals: s.goals.filter((g) => g.id !== goalId) };
+}
+
+// ---------------------------------------------------------------- dívidas
+
+export type DebtInput = Omit<Debt, "id" | "adjustments" | "recurrenceId" | "createdAt" | "archived"> & { id?: string; archived?: boolean };
+
+const debtOf = (s: AppState, id: string) => s.debts.find((d) => d.id === id) ?? fail("Dívida não encontrada.");
+
+/** Categoria "Dívidas" (criada na hora para quem começou antes de ela existir). */
+function ensureDebtCategory(s: AppState): [AppState, string] {
+  const found = s.categories.find((c) => c.kind === "expense" && !c.parentId && c.name.toLowerCase() === "dívidas");
+  if (found) return [s, found.id];
+  const id = uid();
+  const order = s.categories.filter((c) => c.kind === "expense" && !c.parentId).length;
+  return [{ ...s, categories: [...s.categories, { id, name: "Dívidas", kind: "expense", color: "#b4532f", icon: "landmark", parentId: null, order }] }, id];
+}
+
+/**
+ * Cria/edita uma dívida. Com parcela + dia de vencimento + conta, a parcela vira uma recorrência
+ * mensal (aparece no calendário, no fluxo de caixa e nos lançamentos a pagar). Pagar essa parcela
+ * abate o saldo. Tirar a parcela remove a recorrência (os pagamentos já feitos continuam).
+ */
+export function saveDebt(s: AppState, input: DebtInput, today: ISODate): AppState {
+  if (!input.name.trim()) fail("Dê um nome para a dívida.");
+  if (!Number.isInteger(input.balance) || input.balance < 0) fail("Saldo devedor inválido.");
+  const prev = input.id ? s.debts.find((d) => d.id === input.id) : undefined;
+  if (input.id && !prev) fail("Dívida não encontrada.");
+  if (!prev && input.balance <= 0) fail("Informe quanto você ainda deve.");
+  if (!input.balanceDate) fail("Informe a data do saldo.");
+  if (input.originalAmount != null) assertAmount(input.originalAmount);
+  if (input.monthlyRate != null && !(input.monthlyRate >= 0 && input.monthlyRate <= 100)) fail("Juros ao mês inválidos (use um número entre 0 e 100).");
+  if (input.installment != null) assertAmount(input.installment);
+  if (input.dueDay != null && !(Number.isInteger(input.dueDay) && input.dueDay >= 1 && input.dueDay <= 31)) fail("Dia de vencimento inválido.");
+  if (input.installmentsLeft != null && !(Number.isInteger(input.installmentsLeft) && input.installmentsLeft >= 1 && input.installmentsLeft <= 600)) fail("Número de parcelas inválido.");
+  if (input.accountId && !accountExists(s, input.accountId)) fail("Conta não encontrada.");
+  const wantsRec = input.installment != null && input.dueDay != null;
+  if (wantsRec && !input.accountId) fail("Escolha a conta de onde sai a parcela.");
+
+  let next = s;
+  let categoryId = input.categoryId;
+  if (!categoryId || !s.categories.some((c) => c.id === categoryId)) [next, categoryId] = ensureDebtCategory(next);
+
+  const id = prev?.id ?? uid();
+  const prevRec = prev?.recurrenceId ? next.recurrences.find((r) => r.id === prev.recurrenceId) : undefined;
+  let recurrenceId: string | null = null;
+  if (wantsRec) {
+    const startDate = nextDueDate(input.dueDay!, addDays(input.balanceDate, 1));
+    const before = new Set(next.recurrences.map((r) => r.id));
+    next = saveRecurrence(next, {
+      id: prevRec?.id,
+      name: `Parcela: ${input.name.trim()}`,
+      kind: "expense",
+      amount: input.installment!,
+      frequency: "monthly",
+      custom: null,
+      startDate,
+      endDate: input.installmentsLeft ? addMonths(startDate, input.installmentsLeft - 1) : null,
+      categoryId,
+      accountId: input.accountId,
+      cardId: null,
+      isSubscription: false,
+      active: prevRec?.active ?? true,
+      paymentMethod: prevRec?.paymentMethod ?? "Boleto",
+      notes: "",
+      tags: ["dívida"],
+    }, today);
+    recurrenceId = prevRec?.id ?? next.recurrences.find((r) => !before.has(r.id))!.id;
+  } else if (prevRec) {
+    next = deleteRecurrence(next, prevRec.id, today);
+  }
+
+  const debt: Debt = {
+    ...input,
+    id,
+    name: input.name.trim(),
+    creditor: input.creditor.trim(),
+    categoryId,
+    recurrenceId,
+    adjustments: prev?.adjustments ?? [],
+    notes: input.notes.trim(),
+    archived: input.archived ?? prev?.archived ?? false,
+    createdAt: prev?.createdAt ?? today,
+  };
+  return { ...next, debts: prev ? next.debts.map((d) => (d.id === id ? debt : d)) : [...next.debts, debt] };
+}
+
+export interface DebtPaymentInput {
+  amount: Cents;
+  date: ISODate;
+  accountId: string;
+  note: string;
+}
+
+/** Pagamento avulso ou amortização: vira uma despesa paga na conta e abate o saldo. Se quitar, encerra as parcelas futuras. */
+export function registerDebtPayment(s: AppState, debtId: string, input: DebtPaymentInput, today: ISODate): AppState {
+  const d = debtOf(s, debtId);
+  assertAmount(input.amount);
+  if (!input.date) fail("Informe a data do pagamento.");
+  if (!accountExists(s, input.accountId)) fail("Escolha a conta de onde saiu o dinheiro.");
+  const st = debtStatus(s, d, input.date);
+  if (input.amount > st.balance)
+    fail(`O pagamento é maior que o saldo devedor estimado (R$ ${(st.balance / 100).toFixed(2).replace(".", ",")}). Se o credor informou outro valor, ajuste o saldo antes.`);
+  const before = new Set(s.transactions.map((t) => t.id));
+  let next = saveTransaction(s, {
+    kind: "expense",
+    description: `Pagamento: ${d.name}`,
+    amount: input.amount,
+    date: input.date,
+    dueDate: null,
+    status: "paid",
+    accountId: input.accountId,
+    toAccountId: null,
+    categoryId: d.categoryId,
+    paymentMethod: "Pix",
+    notes: input.note.trim(),
+    tags: ["dívida"],
+  });
+  next = { ...next, transactions: next.transactions.map((t) => (before.has(t.id) ? t : { ...t, debtId })) };
+  if (debtStatus(next, d, today > input.date ? today : input.date).done) next = endDebtInstallments(next, debtId, today);
+  return next;
+}
+
+/** "O credor diz que o saldo é X em tal data": passa a valer a partir dessa data. */
+export function adjustDebtBalance(s: AppState, debtId: string, input: { date: ISODate; balance: Cents; note: string }): AppState {
+  debtOf(s, debtId);
+  if (!input.date) fail("Informe a data do saldo.");
+  if (!Number.isInteger(input.balance) || input.balance < 0) fail("Saldo inválido.");
+  return {
+    ...s,
+    debts: s.debts.map((d) =>
+      d.id === debtId
+        ? { ...d, adjustments: [...d.adjustments.filter((a) => a.date !== input.date), { id: uid(), date: input.date, balance: input.balance, note: input.note.trim() }] }
+        : d),
+  };
+}
+
+export function deleteDebtAdjustment(s: AppState, debtId: string, adjId: string): AppState {
+  debtOf(s, debtId);
+  return { ...s, debts: s.debts.map((d) => (d.id === debtId ? { ...d, adjustments: d.adjustments.filter((a) => a.id !== adjId) } : d)) };
+}
+
+/** Para de gerar parcelas (dívida quitada ou renegociada). As já pagas continuam no histórico. */
+export function endDebtInstallments(s: AppState, debtId: string, today: ISODate): AppState {
+  const d = debtOf(s, debtId);
+  const r = d.recurrenceId ? s.recurrences.find((x) => x.id === d.recurrenceId) : undefined;
+  return r && r.active ? setRecurrenceActive(s, r.id, false, today) : s;
+}
+
+export function setDebtArchived(s: AppState, debtId: string, archived: boolean, today: ISODate): AppState {
+  let next = archived ? endDebtInstallments(s, debtId, today) : s;
+  next = { ...next, debts: next.debts.map((d) => (d.id === debtId ? { ...d, archived } : d)) };
+  return next;
+}
+
+/** Exclui a dívida e as parcelas futuras não pagas. Pagamentos já feitos continuam como despesas (o dinheiro saiu). */
+export function deleteDebt(s: AppState, debtId: string, today: ISODate): AppState {
+  const d = debtOf(s, debtId);
+  let next = d.recurrenceId && s.recurrences.some((r) => r.id === d.recurrenceId) ? deleteRecurrence(s, d.recurrenceId, today) : s;
+  next = {
+    ...next,
+    transactions: next.transactions.map((t) => (t.debtId === debtId ? { ...t, debtId: null } : t)),
+    debts: next.debts.filter((x) => x.id !== debtId),
+  };
+  return next;
 }
 
 // ---------------------------------------------------------------- importação
