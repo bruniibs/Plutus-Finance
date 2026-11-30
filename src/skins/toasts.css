@@ -398,3 +398,66 @@
   background: linear-gradient(180deg, #6a3512, #3a1a07);
   box-shadow: 0 0 0 2px var(--out);
 }
+
+/* ---------- Ícones de categoria e conta: cada um num pratinho de aro azul ---------- */
+[data-skin=toasts] .idot {
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 56%, #eef1f8 70%, #fff 84%);
+  box-shadow: inset 0 0 0 1.5px #3b5fb8, inset 0 0 0 3px #fff, 0 2px 4px rgb(40 50 100 / .18);
+  color: color-mix(in srgb, var(--c) 85%, #000);
+}
+
+/* ---------- Listas: ficha de receita pautada; cabeçalho do dia numa etiqueta de manteiga ---------- */
+[data-skin=toasts] .rows > .row + .row,
+[data-skin=toasts] .rows > .bud-row + .bud-row { border-top-color: light-dark(#cfdaf2, #2e3a5e); }
+[data-skin=toasts] .day-h {
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+  margin: 12px 0 4px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--butter-1), var(--butter-2));
+  color: var(--label-ink);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  font-size: 11.5px;
+  font-weight: 800;
+  box-shadow: inset 0 -2px 0 rgb(170 120 20 / .3), 0 2px 5px rgb(150 100 20 / .22);
+}
+[data-skin=toasts] .day-h small { color: color-mix(in srgb, var(--label-ink) 70%, transparent); font-weight: 650; letter-spacing: 0; }
+[data-skin=toasts] .chip.on { background: linear-gradient(180deg, var(--butter-1), var(--butter-2)); color: var(--label-ink); border-color: #d4a531; }
+
+/* ---------- Gráficos: linha de casca, área cor de mel, pontos de manteiga ---------- */
+[data-skin=toasts] .chart .line { stroke: var(--crust); stroke-width: 3; stroke-linecap: round; }
+[data-skin=toasts] .chart .line.neg { stroke: var(--out); }
+[data-skin=toasts] .chart path[fill^="url(#bl-fill"] { fill: color-mix(in srgb, var(--toast-2) 55%, transparent); }
+[data-skin=toasts] .chart .pace-area { fill: color-mix(in srgb, var(--toast-2) 45%, transparent); }
+[data-skin=toasts] .chart .dot { fill: #f6d867; stroke: var(--crust); stroke-width: 2.5; }
+[data-skin=toasts] .chart .dot.neg { fill: #fff; stroke: var(--out); }
+[data-skin=toasts] .chart .bar-hl { fill: color-mix(in srgb, var(--toast-2) 30%, transparent); }
+[data-skin=toasts] .chart :is(.bar-in, .bar-out) { stroke: rgb(60 30 10 / .25); stroke-width: 1; }
+[data-skin=toasts] .tip {
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--crust);
+  box-shadow: 0 6px 14px rgb(90 50 20 / .25);
+}
+[data-skin=toasts] .tip .t-in { color: var(--in); }
+[data-skin=toasts] .tip .t-out { color: var(--out); }
+[data-skin=toasts] .hb-bar { background: light-dark(#f6e6c6, #34261a); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crust) 40%, transparent); }
+
+/* gráfico de categorias servido num prato */
+[data-skin=toasts] .donut { isolation: isolate; }
+[data-skin=toasts] .donut::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 58%, #edf0f7 68%, #fff 76%);
+  box-shadow: inset 0 0 0 4px #3b5fb8, inset 0 0 0 7px #fff, inset 0 0 0 8px #c9d4ee, 0 6px 14px rgb(40 50 100 / .22);
+}
+[data-skin=toasts] .donut-bg { stroke: #f1ece2; }
+[data-skin=toasts] .donut-c { color: #3b2414; }
+[data-skin=toasts] .donut-c small { color: #6b4c34; }
