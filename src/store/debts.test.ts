@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyState } from "./defaults";
 import * as A from "./actions";
-import { debtStatus, nextDueDate, projectPayoff, simulatePlan, strategyOrder } from "../domain/debts";
+import { debtStatus, nextDueDate, nextInstallment, projectPayoff, simulatePlan, strategyOrder } from "../domain/debts";
 import { balancesById } from "../domain/ledger";
-import { virtualOccurrences } from "../domain/recurrence";
+import { syncRecurrences, virtualOccurrences } from "../domain/recurrence";
 import type { AppState } from "../domain/types";
 
 const TODAY = "2026-11-26";
@@ -142,4 +142,19 @@ test("plano: avalanche paga menos juros; bola de neve quita a menor primeiro", (
   assert.ok(simulatePlan(debts, 50000, "avalanche").months < av.months);
   // orçamento que não cobre os juros: inviável
   assert.equal(simulatePlan([{ id: "x", balance: 1000000, ratePct: 15, minPayment: 10000 }], 0, "avalanche").feasible, false);
+});
+
+test("próxima parcela: atrasada primeiro; senão a próxima data ainda não paga", () => {
+  let s = A.saveDebt(base(), input({ installment: 50000, dueDay: 10 }), TODAY);
+  const d = debt(s);
+  // a primeira parcela (10/12) ainda é virtual: vem da regra
+  assert.deepEqual(nextInstallment(s, d, TODAY), { date: "2026-12-10", amount: 50000, overdue: false });
+  // paga a de dezembro: a próxima passa a ser janeiro
+  s = A.payOccurrence(s, d.recurrenceId!, "2026-12-10", "2026-12-10");
+  assert.equal(nextInstallment(s, debt(s), "2026-12-10")?.date, "2027-01-10");
+  // em fevereiro, com janeiro sem pagar: janeiro aparece como atrasada
+  const feb = syncRecurrences(s, "2027-02-05", () => Math.random().toString(36).slice(2));
+  const n = nextInstallment(feb, debt(feb), "2027-02-05")!;
+  assert.equal(n.date, "2027-01-10");
+  assert.equal(n.overdue, true);
 });

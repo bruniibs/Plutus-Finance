@@ -235,7 +235,8 @@ export type WidgetId =
   | "evolution"
   | "subscriptions"
   | "budgets"
-  | "goals";
+  | "goals"
+  | "debts";
 
 export interface Settings {
   theme: "light" | "dark" | "system";

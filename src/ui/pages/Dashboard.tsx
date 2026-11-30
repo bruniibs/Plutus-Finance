@@ -4,6 +4,7 @@ import type { AppState, WidgetId } from "../../domain/types";
 import { monthlyEquivalent, nextOccurrence } from "../../domain/recurrence";
 import { BUDGET_STATUS_LABEL, budgetRows } from "../../domain/budget";
 import { GOAL_PACE_LABEL, goalProgress } from "../../domain/goals";
+import { debtStatus, nextInstallment } from "../../domain/debts";
 import { addDays, addMonthsToKey, formatDate, formatMonth, monthKey, relativeDay } from "../../domain/dates";
 import { projectCashflow } from "../../domain/cashflow";
 import { availableTotal, balancesById, expensesByCategory, monthTotals, monthlyEvolution } from "../../domain/ledger";
@@ -45,6 +46,7 @@ export function Dashboard() {
     subscriptions: <SubscriptionsWidget />,
     budgets: <BudgetsWidget />,
     goals: <GoalsWidget />,
+    debts: <DebtsWidget />,
   };
 
   const move = (i: number, dir: -1 | 1) => run((s) => {
@@ -350,6 +352,35 @@ function BudgetsWidget() {
             </div>
           ))}
           {rows.length > 5 && <p className="hint">+ {rows.length - 5} categorias</p>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function DebtsWidget() {
+  const { state, today } = useApp();
+  const debts = (state.debts ?? []).filter((d) => !d.archived).map((d) => ({ d, st: debtStatus(state, d, today) })).filter((x) => !x.st.done);
+  const upcoming = debts
+    .map(({ d }) => ({ d, n: nextInstallment(state, d, today) }))
+    .filter((x) => x.n)
+    .sort((a, b) => a.n!.date.localeCompare(b.n!.date))[0];
+  const next = upcoming?.n;
+  const nextDebt = upcoming?.d;
+  return (
+    <Panel title="Dívidas" action={<Button onClick={() => go("dividas")} icon={<LuArrowRight />}>Abrir</Button>}>
+      {debts.length === 0 ? <Empty title={(state.debts ?? []).length ? "Nenhuma dívida em aberto 🎉" : "Nenhuma dívida cadastrada"} action={<Button variant="soft" onClick={() => go("dividas")}>{(state.debts ?? []).length ? "Ver dívidas" : "Cadastrar dívida"}</Button>} /> : (
+        <div>
+          <div className="mini-kpis">
+            <div><small>Total devido</small><Money cents={debts.reduce((a, x) => a + x.st.balance, 0)} tone="out" /></div>
+            {next && nextDebt && <div><small>Próxima parcela</small><span><Money cents={next.amount} /> <small className={next.overdue ? "t-out" : ""}>· {nextDebt.name}, {next.overdue ? "atrasada" : relativeDay(next.date, today)}</small></span></div>}
+          </div>
+          {debts.slice(0, 4).map(({ d, st }) => (
+            <div key={d.id} className="wb-row">
+              <div className="wb-top"><span>{d.name}{d.monthlyRate ? <small> · {String(d.monthlyRate).replace(".", ",")}% a.m.</small> : null}</span><span><Money cents={st.balance} />{d.originalAmount ? <small> / <Money cents={d.originalAmount} /></small> : null}</span></div>
+              <Progress value={st.progress} tone="ok" />
+            </div>
+          ))}
         </div>
       )}
     </Panel>

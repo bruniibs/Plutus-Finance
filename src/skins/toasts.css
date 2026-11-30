@@ -461,3 +461,19 @@
 [data-skin=toasts] .donut-bg { stroke: #f1ece2; }
 [data-skin=toasts] .donut-c { color: #3b2414; }
 [data-skin=toasts] .donut-c small { color: #6b4c34; }
+
+/* ---------- Dívidas: uma torrada sendo comida conforme você paga ---------- */
+[data-skin=toasts] .debt { border-radius: 16px; border-top-width: 5px; }
+[data-skin=toasts] .debt-title strong { font-family: var(--font-display); font-weight: 400; font-size: 19px; }
+[data-skin=toasts] .debt-body { position: relative; }
+[data-skin=toasts] .debt-toast {
+  display: block;
+  position: absolute;
+  right: 12px;
+  top: -6px;
+  filter: drop-shadow(0 3px 4px rgb(90 50 20 / .25));
+  pointer-events: none;
+}
+[data-skin=toasts] .debt-nums { padding-right: 86px; min-height: 58px; }
+[data-skin=toasts] .debt-alert.bad { border: 2px solid var(--out); }
+[data-skin=toasts] .plan-order li::before { background: linear-gradient(180deg, var(--butter-1), var(--butter-2)); color: var(--label-ink); }

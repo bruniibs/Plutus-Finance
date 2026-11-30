@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from "react";
+import React, { useId, useMemo, useState } from "react";
 import {
   LuArchive, LuArchiveRestore, LuCalendarClock, LuCircleCheck, LuHandCoins, LuPencil, LuPlus, LuScale, LuTrash2, LuTriangleAlert,
 } from "react-icons/lu";
 import type { Debt, DebtKind } from "../../domain/types";
 import { formatDate, formatMonth, formatMonthShort, monthKey, addMonths } from "../../domain/dates";
 import {
-  DEBT_KIND_LABEL, debtPayments, debtStatus, monthlyInterest, nextDueDate, projectPayoff, simulatePlan,
+  DEBT_KIND_LABEL, debtPayments, debtStatus, monthlyInterest, nextDueDate, nextInstallment, projectPayoff, simulatePlan,
   STRATEGY_LABEL, type PayoffStrategy, type PlanDebt,
 } from "../../domain/debts";
 import { balancesById } from "../../domain/ledger";
@@ -48,8 +48,7 @@ function useDebtInfo(d: Debt) {
     const firstDue = d.dueDay ? nextDueDate(d.dueDay, today) : addMonths(today, 1);
     const proj = projectPayoff(st.balance, d.monthlyRate, d.installment, firstDue);
     const interest = monthlyInterest(st.balance, d.monthlyRate);
-    const pending = state.transactions.filter((t) => d.recurrenceId && t.recurrence?.id === d.recurrenceId && t.status !== "paid").sort((a, b) => a.date.localeCompare(b.date));
-    return { st, rec, recActive, firstDue, proj, interest, nextPending: pending[0] ?? null };
+    return { st, rec, recActive, firstDue, proj, interest, nextPending: nextInstallment(state, d, today) };
   }, [state, d, today]);
 }
 
@@ -175,6 +174,44 @@ function payoffLine(info: ReturnType<typeof useDebtInfo>, d: Debt) {
   return <>Quitação prevista em <b>{formatMonth(monthKey(info.proj.payoffDate))}</b> ({info.proj.months} {info.proj.months === 1 ? "parcela" : "parcelas"}){info.proj.totalInterest > 0 && <> · <Money cents={info.proj.totalInterest} /> de juros até lá</>}</>;
 }
 
+/** Ordem das mordidas: do canto de cima à direita, contornando a casca. */
+const BITES: [number, number][] = [[54, 12], [43, 7], [57, 25], [31, 6], [56, 38], [19, 8], [53, 50], [9, 16]];
+
+/**
+ * Tema Toasts: a dívida é uma torrada que vai sendo comida conforme você paga
+ * (uma mordida a cada ~12% quitado). Quanto mais altos os juros, mais queimada ela está.
+ */
+function DebtToast({ progress, rate, done }: { progress: number; rate: number | null; done: boolean }) {
+  const uid = "dt" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const r = rate ?? 0;
+  const [fill, crust] = r >= 5 ? ["#7a3f14", "#4e2a10"] : r >= 2 ? ["#d99a55", "#8f4f1f"] : r > 0 ? ["#efc78a", "#a8642c"] : ["#f8e2b8", "#b9773a"];
+  const bites = done ? BITES.length : Math.min(BITES.length - 1, Math.floor(progress * BITES.length));
+  const label = done ? "Torrada comida: dívida quitada" : `Torrada ${Math.round(progress * 100)}% comida`;
+  return (
+    <svg className="debt-toast" width="78" height="70" viewBox="0 0 66 60" role="img" aria-label={label}>
+      <defs>
+        <mask id={`${uid}-m`}>
+          <rect width="66" height="60" fill="#fff" />
+          {BITES.slice(0, bites).map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i % 2 ? 9 : 10.5} fill="#000" />)}
+        </mask>
+      </defs>
+      {/* prato */}
+      <ellipse cx="33" cy="53" rx="31" ry="6.5" fill="#fff" stroke="#3b5fb8" strokeWidth="1.5" />
+      {done ? (
+        <g fill={crust}>
+          <circle cx="22" cy="51" r="1.6" /><circle cx="30" cy="54" r="1.2" /><circle cx="38" cy="51.5" r="1.8" /><circle cx="45" cy="54" r="1.1" /><circle cx="27" cy="49.5" r="1" />
+          <path d="M33 30l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z" fill="#f4c84a" stroke="#b8860b" strokeWidth=".8" />
+        </g>
+      ) : (
+        <g mask={`url(#${uid}-m)`}>
+          <path d="M11 50V22C7.5 20.6 6.4 16.6 8.2 13.2 11 8 18 5 33 5s22 3 24.8 8.2c1.8 3.4.7 7.4-2.8 8.8V50c0 1.7-1.3 3-3 3H14c-1.7 0-3-1.3-3-3Z" fill={fill} stroke={crust} strokeWidth="3" strokeLinejoin="round" />
+          <circle cx="24" cy="24" r=".9" fill={crust} opacity=".6" /><circle cx="38" cy="30" r=".9" fill={crust} opacity=".6" /><circle cx="30" cy="40" r=".9" fill={crust} opacity=".6" /><circle cx="44" cy="20" r=".9" fill={crust} opacity=".6" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
 function DebtCard({ d, onOpen, onPay }: { d: Debt; onOpen: () => void; onPay: () => void }) {
   const info = useDebtInfo(d);
   return (
@@ -185,13 +222,14 @@ function DebtCard({ d, onOpen, onPay }: { d: Debt; onOpen: () => void; onPay: ()
         {info.st.done ? <Badge tone="ok"><LuCircleCheck /> Quitada</Badge> : info.proj.neverEnds ? <Badge tone="bad">Não diminui</Badge> : d.monthlyRate ? <Badge tone={d.monthlyRate >= 5 ? "bad" : d.monthlyRate >= 2 ? "warn" : "muted"}>{pctText(d.monthlyRate)}% a.m.</Badge> : <Badge tone="muted">Sem juros</Badge>}
       </button>
       <div className="debt-body">
+        <DebtToast progress={info.st.progress} rate={d.monthlyRate} done={info.st.done} />
         <div className="debt-nums">
           <span><small>Saldo devedor</small><Money cents={info.st.balance} className="n2" /></span>
           {d.originalAmount ? <span className="debt-of">de <Money cents={d.originalAmount} /></span> : null}
         </div>
         <Progress value={info.st.progress} tone="ok" />
         <p className="debt-line">
-          {d.installment && !info.st.done ? <><Money cents={d.installment} />/mês{d.dueDay ? <> · vence dia {d.dueDay}</> : null}{info.nextPending ? <> · próxima {formatDate(info.nextPending.date).slice(0, 5)}</> : null}<br /></> : null}
+          {d.installment && !info.st.done ? <><Money cents={d.installment} />/mês{d.dueDay ? <> · vence dia {d.dueDay}</> : null}{info.nextPending ? <> · {info.nextPending.overdue ? <b className="t-out">parcela atrasada ({formatDate(info.nextPending.date).slice(0, 5)})</b> : <>próxima {formatDate(info.nextPending.date).slice(0, 5)}</>}</> : null}<br /></> : null}
           {payoffLine(info, d)}
         </p>
         {!info.st.done && (

@@ -7,6 +7,7 @@
  */
 import type { AppState, Cents, Debt, DebtKind, ISODate, Transaction } from "./types";
 import { addMonths, clampDay, parseISO } from "./dates";
+import { occurrencesBetween } from "./recurrence";
 
 export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
   emprestimo: "Empréstimo",
@@ -211,4 +212,19 @@ export function simulatePlan(debts: PlanDebt[], extra: Cents, strategy: PayoffSt
     for (const id of open) if (bal[id] <= 0 && payoffMonth[id] === undefined) payoffMonth[id] = month;
   }
   return { feasible: false, months: MAX_MONTHS, totalInterest: interest, totalPaid: paid, payoffMonth, order };
+}
+
+/**
+ * Próxima parcela a pagar: a mais antiga ainda não paga (pode estar atrasada) ou,
+ * se não houver, a próxima data da recorrência que ainda não foi paga.
+ */
+export function nextInstallment(s: Pick<AppState, "transactions" | "recurrences">, d: Debt, today: ISODate): { date: ISODate; amount: Cents; overdue: boolean } | null {
+  const rec = d.recurrenceId ? s.recurrences.find((r) => r.id === d.recurrenceId) : undefined;
+  if (!rec || !rec.active) return null;
+  const mine = s.transactions.filter((t) => t.recurrence?.id === rec.id);
+  const pending = mine.filter((t) => t.status !== "paid").sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (pending) return { date: pending.date, amount: pending.amount, overdue: pending.date < today };
+  const paid = new Set(mine.filter((t) => t.status === "paid").map((t) => t.recurrence!.date));
+  const date = occurrencesBetween(rec, today, addMonths(today, 13)).find((x) => !rec.skipped.includes(x) && !paid.has(x));
+  return date ? { date, amount: rec.amount, overdue: false } : null;
 }

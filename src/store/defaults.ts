@@ -35,13 +35,14 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   subscriptions: "Assinaturas",
   budgets: "Orçamentos",
   goals: "Metas",
+  debts: "Dívidas",
 };
 
 export const defaultSettings = (): Settings => ({
   theme: "system",
   palette: "classico",
   accent: "azul",
-  widgets: (["summary", "forecast", "upcoming", "budgets", "goals", "cards", "categories", "subscriptions", "accounts", "evolution"] as WidgetId[]).map((id) => ({ id, visible: true })),
+  widgets: (["summary", "forecast", "upcoming", "budgets", "goals", "cards", "categories", "subscriptions", "accounts", "evolution", "debts"] as WidgetId[]).map((id) => ({ id, visible: true })),
   hideValues: false,
   userName: "",
 });
