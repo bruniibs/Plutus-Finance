@@ -39,6 +39,28 @@ export function centsToInput(cents: Cents): string {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
 
+/** Máximo que o campo de valor aceita: R$ 999.999.999,99 (11 dígitos). */
+const MAX_DIGITS = 11;
+
+/** Valor para mostrar no campo enquanto se digita: "1.234,56" (com "-" na frente se negativo). */
+export function formatMoneyInput(cents: Cents): string {
+  const abs = Math.abs(cents);
+  const int = Math.floor(abs / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${cents < 0 ? "-" : ""}${int},${String(abs % 100).padStart(2, "0")}`;
+}
+
+/**
+ * Campo de valor "estilo caixa registradora": só os dígitos importam e eles entram pela direita.
+ * "5" → 0,05 · "50" → 0,50 · "500" → 5,00. Um "-" em qualquer lugar deixa negativo (se permitido).
+ * Sem dígitos (ou só zeros) → null, para o campo mostrar vazio.
+ */
+export function digitsToCents(input: string, allowNegative = false): Cents | null {
+  const digits = input.replace(/\D/g, "").replace(/^0+/, "").slice(0, MAX_DIGITS);
+  if (!digits) return null;
+  const cents = Number(digits);
+  return allowNegative && input.includes("-") ? -cents : cents;
+}
+
 /**
  * Divide um valor em N parcelas inteiras cuja soma é exatamente o total.
  * Os centavos que sobram vão para a PRIMEIRA parcela (convenção dos cartões brasileiros).

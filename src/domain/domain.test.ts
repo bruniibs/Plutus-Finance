@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseBRL, splitInstallments, formatBRL } from "./money";
+import { digitsToCents, formatMoneyInput, parseBRL, splitInstallments, formatBRL } from "./money";
 import { addMonths, addMonthsToKey } from "./dates";
 import { invoiceForPurchase, invoiceDates, planInstallments, summarizeInvoice, cardUsage } from "./invoices";
 import { accountBalance, availableTotal, monthTotals, effectiveStatus } from "./ledger";
@@ -36,6 +36,31 @@ test("parseBRL entende formatos brasileiros", () => {
   assert.equal(parseBRL("1.000"), 100000);
   assert.equal(parseBRL("abc"), null);
   assert.equal(parseBRL(""), null);
+});
+
+test("campo de valor: dígitos entram pela direita (estilo Mobills)", () => {
+  // digitando 5, 0, 0, 0
+  assert.equal(digitsToCents("5"), 5);
+  assert.equal(digitsToCents("0,05" + "0"), 50);
+  assert.equal(digitsToCents("0,50" + "0"), 500);
+  assert.equal(digitsToCents("5,00" + "0"), 5000);
+  // apagar o último caractere tira o último dígito
+  assert.equal(digitsToCents("50,0"), 500);
+  // ponto de milhar no meio não atrapalha
+  assert.equal(digitsToCents("1.234,567"), 1234567);
+  assert.equal(formatMoneyInput(1234567), "12.345,67");
+  assert.equal(formatMoneyInput(5), "0,05");
+  assert.equal(formatMoneyInput(0), "0,00");
+  assert.equal(formatMoneyInput(100000000), "1.000.000,00");
+  // vazio ou só zeros = sem valor
+  assert.equal(digitsToCents(""), null);
+  assert.equal(digitsToCents("0,0"), null);
+  // negativo só quando permitido
+  assert.equal(digitsToCents("-12,34", true), -1234);
+  assert.equal(digitsToCents("-12,34"), 1234);
+  assert.equal(formatMoneyInput(-1234), "-12,34");
+  // limite de 11 dígitos
+  assert.equal(digitsToCents("1234567890123"), 12345678901);
 });
 
 test("formatBRL", () => {

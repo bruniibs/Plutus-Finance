@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { LuX } from "react-icons/lu";
-import { formatBRL, parseBRL, centsToInput } from "../../domain/money";
+import { digitsToCents, formatBRL, formatMoneyInput, parseBRL } from "../../domain/money";
 import { useStore } from "../../store/store";
 import { SWATCHES } from "../../store/defaults";
 import { ICONS, Icon } from "../icons";
@@ -76,29 +76,70 @@ export function Field({ label, hint, children, className = "" }: { label: string
 }
 
 /** Campo de valor: aceita "1.234,56", mostra prévia formatada. */
+/**
+ * Campo de valor estilo caixa registradora (como no Mobills): você digita só números e eles
+ * entram pela direita — 5 → 0,05 → 0,50 → 5,00. Apagar tira o último número. No celular abre
+ * o teclado numérico. Colar "1.234,56" ou "1234" entende o valor normalmente.
+ */
 export function MoneyInput({ id, value, onChange, big, allowNegative }: { id?: string; value: number | null; onChange: (c: number | null) => void; big?: boolean; allowNegative?: boolean }) {
-  const [text, setText] = useState(value != null ? centsToInput(value) : "");
-  useEffect(() => {
-    const parsed = parseBRL(text);
-    if (parsed !== value) setText(value != null ? centsToInput(value) : "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value]);
+  const ref = useRef<HTMLInputElement>(null);
+  // sinal escolhido antes de digitar o primeiro número (campo vazio ou zerado: "-0" não existe)
+  const [negPending, setNegPending] = useState(false);
+  const zeroish = value == null || value === 0;
+  const negative = (value ?? 0) < 0 || (zeroish && negPending);
+  const text = !zeroish ? formatMoneyInput(value!) : negPending ? "-" + (value === 0 ? "0,00" : "") : value === 0 ? "0,00" : "";
+
+  // cursor sempre no fim, como numa calculadora
+  const toEnd = () => {
+    const el = ref.current;
+    if (el && document.activeElement === el) {
+      const n = el.value.length;
+      requestAnimationFrame(() => { try { el.setSelectionRange(n, n); } catch { /* tipo sem seleção */ } });
+    }
+  };
+  useLayoutEffect(toEnd, [text]);
+
+  const emit = (cents: number | null, neg: boolean) => {
+    if (cents == null) { setNegPending(neg && !!allowNegative); onChange(value === 0 ? 0 : null); return; }
+    setNegPending(false);
+    onChange(allowNegative && neg ? -Math.abs(cents) : Math.abs(cents));
+  };
+  const toggleSign = () => {
+    if (!allowNegative) return;
+    if (zeroish) setNegPending(!negPending);
+    else onChange(-value!);
+  };
+
   return (
     <div className={`money-in ${big ? "big" : ""}`}>
       <span className="cur">R$</span>
       <input
+        ref={ref}
         id={id}
-        inputMode="decimal"
+        inputMode="numeric"
         autoComplete="off"
         placeholder="0,00"
         value={text}
-        onChange={(e) => {
-          const v = e.target.value.replace(allowNegative ? /[^\d.,-]/g : /[^\d.,]/g, "");
-          setText(v);
-          onChange(parseBRL(v));
+        onFocus={toEnd}
+        onClick={toEnd}
+        onKeyDown={(e) => {
+          if (e.key === "-" || e.key === "+") { e.preventDefault(); if (e.key === "-" || negative) toggleSign(); }
         }}
-        onBlur={() => value != null && setText(centsToInput(value))}
+        onPaste={(e) => {
+          const pasted = e.clipboardData.getData("text");
+          const cents = parseBRL(pasted) ?? digitsToCents(pasted, true);
+          if (cents == null) return;
+          e.preventDefault();
+          emit(Math.abs(cents), allowNegative ? cents < 0 || negative : false);
+        }}
+        onChange={(e) => {
+          const raw = e.target.value;
+          emit(digitsToCents(raw), negative);
+        }}
       />
+      {allowNegative && (
+        <button type="button" className="money-sign" aria-label={negative ? "Tornar positivo" : "Tornar negativo"} title="Trocar sinal (+/−)" onClick={toggleSign}>±</button>
+      )}
     </div>
   );
 }
