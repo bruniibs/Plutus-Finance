@@ -26,7 +26,7 @@ import { Reports } from "./pages/Reports";
 import { Import } from "./pages/Import";
 import { Debts } from "./pages/Debts";
 import { Loading, Login, Unreachable } from "./pages/Login";
-import { useAppUpdated, useInstall } from "./pwa";
+import { applyUpdate, useAppUpdated, useInstall, useUpdateAvailable } from "./pwa";
 
 const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "inicio", label: "Visão geral", icon: <LuLayoutDashboard /> },
@@ -245,10 +245,23 @@ function SyncBadge() {
   );
 }
 
+/** Aviso de versão nova no servidor (o app aberto ficou para trás). */
+function UpdateBar() {
+  const available = useUpdateAvailable();
+  if (!available) return null;
+  return (
+    <div className="update-bar" role="status">
+      <span>Há uma versão nova do Plutus.</span>
+      <button onClick={applyUpdate}>Atualizar agora</button>
+    </div>
+  );
+}
+
 function Toasts() {
   const { toasts, dismiss, undo } = useStore();
   return (
     <div className="toasts" aria-live="polite">
+      <UpdateBar />
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.tone}`}>
           <span>{t.text}</span>

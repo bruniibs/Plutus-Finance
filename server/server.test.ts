@@ -182,7 +182,9 @@ test("com código de convite, só cria conta quem tem o código", async () => {
   const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
   const post = (body: unknown) => fetch(url + "/api/auth/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   try {
-    assert.equal((await (await fetch(url + "/api/health")).json()).inviteRequired, true);
+    const h = await (await fetch(url + "/api/health")).json();
+    assert.equal(h.inviteRequired, true);
+    assert.equal(h.version, "dev");
     assert.equal((await post({ email: "a@exemplo.com", password: "senha-forte" })).status, 403);
     assert.equal((await post({ email: "a@exemplo.com", password: "senha-forte", invite: "errado" })).status, 403);
     assert.equal((await post({ email: "a@exemplo.com", password: "senha-forte", invite: " abre-te-sesamo " })).status, 201);

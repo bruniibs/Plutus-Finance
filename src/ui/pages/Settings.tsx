@@ -9,6 +9,7 @@ import { Button, Field, IconButton, Panel, Segmented, Toggle } from "../componen
 import { downloadText, toCSV } from "../export";
 import { go } from "../router";
 import { AccountPanel } from "../components/AccountPanel";
+import { APP_VERSION, BUILD } from "../pwa";
 import { ThemePicker } from "../components/ThemePicker";
 import { THEMES } from "../themes";
 import { InstallPanel } from "../components/InstallPanel";
@@ -62,6 +63,7 @@ export function Settings() {
               <div><dt>Moeda</dt><dd>Real (R$)</dd></div>
               <div><dt>Datas</dt><dd>DD/MM/AAAA</dd></div>
               <div><dt>Números</dt><dd>1.234,56</dd></div>
+              <div className="full"><dt>Versão do app</dt><dd>{APP_VERSION}{BUILD !== "dev" ? ` · publicada em ${new Date(BUILD).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : " · desenvolvimento"}</dd></div>
             </dl>
           </div>
         </Panel>

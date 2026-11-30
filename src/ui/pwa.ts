@@ -9,7 +9,38 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+/** Versão e compilação deste app (definidas no build; "dev" em desenvolvimento). */
+export const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+export const BUILD = typeof __BUILD__ === "string" ? __BUILD__ : "dev";
+
 let deferred: InstallPromptEvent | null = null;
+let updateAvailable = false;
+
+/** Compara a compilação deste app com a do servidor. Diferente = este app está desatualizado. */
+async function checkVersion() {
+  if (BUILD === "dev" || updateAvailable) return;
+  try {
+    const res = await fetch("/api/health", { cache: "no-store" });
+    const h = await res.json();
+    if (typeof h.version === "string" && h.version !== "dev" && h.version !== BUILD) {
+      updateAvailable = true;
+      emit();
+    }
+  } catch { /* sem conexão: confere depois */ }
+}
+
+/** Joga fora a cópia guardada e recarrega do servidor. */
+export async function applyUpdate() {
+  try {
+    const regs = (await navigator.serviceWorker?.getRegistrations?.()) ?? [];
+    await Promise.all(regs.map((r) => r.unregister()));
+  } catch { /* ignore */ }
+  try {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("plutus-")).map((k) => caches.delete(k)));
+  } catch { /* ignore */ }
+  location.reload();
+}
 let installedNow = false;
 const listeners = new Set<() => void>();
 const updateListeners = new Set<() => void>();
@@ -32,7 +63,20 @@ export function setupPWA() {
   });
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => { /* sem service worker o app funciona igual, só sem cache */ });
+    checkVersion();
   });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+}
+
+/** true quando há uma versão mais nova no servidor do que a que está aberta. */
+export function useUpdateAvailable() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const l = () => force((n) => n + 1);
+    listeners.add(l);
+    return () => { listeners.delete(l); };
+  }, []);
+  return updateAvailable;
 }
 
 export const isStandalone = () =>

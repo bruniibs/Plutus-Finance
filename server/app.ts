@@ -23,6 +23,8 @@ export interface AppOptions {
 }
 
 const COOKIE = "plutus_sid";
+/** Compilação em produção (definida no build); "dev" em desenvolvimento e testes. */
+const BUILD = typeof __BUILD__ === "string" ? __BUILD__ : "dev";
 
 class HttpError extends Error {
   constructor(public status: number, message: string, public extra?: Record<string, unknown>) {
@@ -114,7 +116,7 @@ export function createApp(opts: AppOptions) {
 
     switch (route) {
       case "GET /api/health":
-        return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode });
+        return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode, version: BUILD });
 
       case "POST /api/auth/register": {
         const body = await readJson(req, 16 * 1024);

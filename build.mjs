@@ -9,6 +9,10 @@ import { readFile, writeFile, mkdir, cp } from "node:fs/promises";
 const serve = process.argv.includes("--serve");
 // desenvolvimento e produção em pastas separadas: um build de produção não atrapalha o dev aberto
 const OUT = serve ? "dist-dev" : "dist";
+// identificador desta compilação: o app compara o dele com o do servidor para saber se está desatualizado
+const pkg = JSON.parse(await readFile("package.json", "utf8"));
+const BUILD = serve ? "dev" : new Date().toISOString();
+const BUILD_DEFINES = { __APP_VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(BUILD) };
 const options = {
   entryPoints: ["src/main.tsx"],
   bundle: true,
@@ -17,7 +21,7 @@ const options = {
   format: "iife",
   target: ["es2022"],
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": serve ? '"development"' : '"production"' },
+  define: { "process.env.NODE_ENV": serve ? '"development"' : '"production"', ...BUILD_DEFINES },
   outdir: `${OUT}/assets`,
   logLevel: "info",
 };
@@ -41,7 +45,7 @@ async function writeHtml(inline) {
 async function copyPublic() {
   await cp("public", OUT, { recursive: true });
   const sw = await readFile("public/sw.js", "utf8");
-  await writeFile(`${OUT}/sw.js`, sw.replace("__VERSION__", serve ? "dev" : new Date().toISOString()));
+  await writeFile(`${OUT}/sw.js`, sw.replace("__VERSION__", BUILD));
 }
 
 if (serve) {
@@ -71,6 +75,7 @@ if (serve) {
     platform: "node",
     format: "esm",
     target: ["node22"],
+    define: BUILD_DEFINES,
     outfile: "dist/server.mjs",
     logLevel: "warning",
   });
