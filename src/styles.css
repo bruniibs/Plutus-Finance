@@ -843,5 +843,26 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .update-bar { display: flex; align-items: center; gap: 12px; justify-content: space-between; background: var(--accent); color: var(--on-accent); padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: 0 12px 32px rgb(10 12 30 / .3); font-size: 14px; font-weight: 650; animation: pop .2s; }
 .update-bar button { border: 0; border-radius: 10px; padding: 7px 12px; font-weight: 800; background: var(--surface); color: var(--accent); white-space: nowrap; }
 .debt-toast { display: none; } /* torrada mordida: só no tema Toasts */
+<<<<<<< HEAD
 .money-sign { flex: none; width: 36px; height: 36px; margin-right: 4px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-weight: 800; font-size: 16px; }
 .money-sign:hover { background: var(--accent-soft); color: var(--accent); }
+=======
+
+/* ---------- caixa de entrada (bot do Telegram) ---------- */
+.nav-count { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 750; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--on-accent); }
+.inbox-banner { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 16px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); border-radius: var(--r); background: var(--accent-soft); color: var(--ink); text-align: left; font: inherit; }
+.inbox-banner svg { color: var(--accent); width: 20px; height: 20px; flex: none; }
+.inbox-banner u { margin-left: auto; color: var(--accent); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.page-intro { margin: -6px 0 16px; max-width: 70ch; }
+.inbox-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.inbox-item { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--surface); display: grid; gap: 8px; }
+.inbox-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink-2); }
+.inbox-head .badge svg { vertical-align: -2px; }
+.inbox-sum { font-size: 15px; line-height: 1.4; }
+.inbox-sum.k-income { color: var(--in); }
+.inbox-quote { margin: 0; color: var(--ink-2); font-style: italic; font-size: 13px; overflow-wrap: anywhere; }
+.inbox-warn { margin: 0; font-size: 13px; color: var(--warn); }
+.inbox-item .btn-row { margin-top: 2px; }
+.tg-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; }
+.tg-code code { font-size: 16px; font-weight: 700; letter-spacing: .04em; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); user-select: all; }
+>>>>>>> Bot do Telegram + caixa de entrada (v0.13)

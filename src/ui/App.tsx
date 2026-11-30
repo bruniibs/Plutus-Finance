@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useState } from "react";
 import {
   LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
-  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload, LuHandCoins,
+  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload, LuHandCoins, LuInbox,
 } from "react-icons/lu";
 import { applyLook, rememberedLook, type Look } from "./themes";
 import { useStore } from "../store/store";
@@ -25,12 +25,15 @@ import { Goals } from "./pages/Goals";
 import { Reports } from "./pages/Reports";
 import { Import } from "./pages/Import";
 import { Debts } from "./pages/Debts";
+import { Inbox } from "./pages/Inbox";
+import { useInbox, useInboxPolling } from "./inbox";
 import { Loading, Login, Unreachable } from "./pages/Login";
 import { applyUpdate, useAppUpdated, useInstall, useUpdateAvailable } from "./pwa";
 
 const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "inicio", label: "Visão geral", icon: <LuLayoutDashboard /> },
   { page: "lancamentos", label: "Lançamentos", icon: <LuArrowLeftRight /> },
+  { page: "entrada", label: "Caixa de entrada", icon: <LuInbox /> },
   { page: "contas", label: "Contas", icon: <LuWallet /> },
   { page: "cartoes", label: "Cartões", icon: <LuCreditCard /> },
   { page: "fluxo", label: "Fluxo de caixa", icon: <LuChartLine /> },
@@ -139,6 +142,10 @@ export function App() {
   const [drawer, setDrawer] = useState(false);
   const st = store.state;
   useTheme(st?.settings);
+  useInboxPolling(store.user?.id ?? null);
+  const inbox = useInbox();
+  // a caixa de entrada só aparece no menu quando o bot existe (ou se sobrou algo nela)
+  const nav = NAV.filter((n) => n.page !== "entrada" || inbox.botEnabled || inbox.items.length > 0);
 
   const add = () => {
     if (!st?.accounts.some((a) => !a.archived)) { store.notify("Cadastre uma conta primeiro.", "error"); go("contas"); return; }
@@ -165,7 +172,7 @@ export function App() {
 
   const page = {
     inicio: <Dashboard />, lancamentos: <Transactions />, contas: <Accounts />, cartoes: <Cards />,
-    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, dividas: <Debts />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, config: <Settings />,
+    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, dividas: <Debts />, entrada: <Inbox />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, config: <Settings />,
   }[route.page];
 
   const hide = st.settings.hideValues;
@@ -178,9 +185,10 @@ export function App() {
         </div>
         <Button variant="primary" className="side-add" icon={<LuPlus />} onClick={add}>Novo lançamento</Button>
         <nav aria-label="Principal">
-          {NAV.map((n) => (
+          {nav.map((n) => (
             <button key={n.page} className={`nav ${route.page === n.page ? "on" : ""}`} onClick={() => go(n.page)} aria-current={route.page === n.page ? "page" : undefined}>
               {n.icon}<span>{n.label}</span>
+              {n.page === "entrada" && inbox.items.length > 0 && <em className="nav-count" aria-label={`${inbox.items.length} para revisar`}>{inbox.items.length}</em>}
             </button>
           ))}
         </nav>
@@ -212,17 +220,22 @@ export function App() {
           </div>
         )}
         <SetupGuide />
+        {inbox.items.length > 0 && route.page !== "entrada" && (
+          <button className="inbox-banner" onClick={() => go("entrada")}>
+            <LuInbox /><span><b>{inbox.items.length === 1 ? "1 lançamento" : `${inbox.items.length} lançamentos`}</b> do Telegram para revisar</span><u>Revisar</u>
+          </button>
+        )}
         {page}
       </main>
 
       <nav className="bottom only-m" aria-label="Atalhos">
         {NAV.slice(0, 2).map((n) => <button key={n.page} className={route.page === n.page ? "on" : ""} onClick={() => go(n.page)}>{n.icon}<span>{n.page === "inicio" ? "Início" : n.label}</span></button>)}
         <button className="fab" aria-label="Novo lançamento" onClick={add}><LuPlus size={26} /></button>
-        {NAV.slice(3, 5).map((n) => <button key={n.page} className={route.page === n.page ? "on" : ""} onClick={() => go(n.page)}>{n.icon}<span>{n.page === "fluxo" ? "Fluxo" : n.label}</span></button>)}
+        {NAV.slice(4, 6).map((n) => <button key={n.page} className={route.page === n.page ? "on" : ""} onClick={() => go(n.page)}>{n.icon}<span>{n.page === "fluxo" ? "Fluxo" : n.label}</span></button>)}
       </nav>
       {route.page !== "importar" && <button className="fab-d" aria-label="Novo lançamento (atalho: N)" title="Novo lançamento (N)" onClick={add}><LuPlus size={26} /></button>}
 
-      {ui.txForm && <TxForm key={ui.txForm.txId ?? "new"} />}
+      {ui.txForm && <TxForm key={ui.txForm.txId ?? ui.txForm.inbox?.id ?? "new"} />}
       {ui.pay && <PayForm />}
       <Toasts />
     </div>

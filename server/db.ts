@@ -42,6 +42,35 @@ const MIGRATIONS: string[][] = [
        updated_at TEXT NOT NULL
      )`,
   ],
+  // v2: caixa de entrada + bot do Telegram
+  [
+    `CREATE TABLE IF NOT EXISTS inbox (
+       id TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       draft TEXT NOT NULL,
+       origin TEXT NOT NULL,
+       text TEXT NOT NULL,
+       created_at TEXT NOT NULL
+     )`,
+    `CREATE INDEX IF NOT EXISTS inbox_user ON inbox(user_id, created_at)`,
+    // um chat do Telegram por conta (e vice-versa)
+    `CREATE TABLE IF NOT EXISTS telegram_links (
+       chat_id TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+       created_at TEXT NOT NULL
+     )`,
+    // código de uso único (10 min) gerado no app para vincular o chat; só o hash fica guardado
+    `CREATE TABLE IF NOT EXISTS telegram_codes (
+       code_hash TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       expires_at TEXT NOT NULL
+     )`,
+    // o Telegram reenvia a mesma mensagem se o servidor demorar (ex.: acordando): processa só uma vez
+    `CREATE TABLE IF NOT EXISTS telegram_updates (
+       update_id INTEGER PRIMARY KEY,
+       received_at TEXT NOT NULL
+     )`,
+  ],
 ];
 
 /** Aceita caminho de arquivo ("data/plutus.db"), ":memory:" ou URL do Turso ("libsql://…"). */

@@ -50,7 +50,36 @@ Backup: Configurações → Seus dados → Baixar backup.
 
 Também há um `Dockerfile` para quem preferir outro serviço com Docker.
 
-## O que tem nesta versão (v0.12)
+## Bot do Telegram (lançar por mensagem, foto ou áudio)
+
+Mande para o bot "32,90 mercado no nubank", a foto da nota fiscal ou um áudio. A IA (Gemini) monta o lançamento
+usando as suas contas, cartões e categorias, e ele cai na **Caixa de entrada** do app. Nada entra nos saldos até
+você tocar em **Adicionar** (ou **Revisar** para corrigir). Errou? Mande `/desfazer` no chat.
+
+**1. Criar o bot (2 min)**
+1. No Telegram, abra o **@BotFather** → `/newbot` → escolha um nome e um usuário terminado em `bot`.
+2. Ele devolve um **token** (`123456:ABC…`). Guarde: quem tem o token controla o bot.
+
+**2. Chave do Gemini**
+1. Em [aistudio.google.com](https://aistudio.google.com) → **Get API key** → crie uma chave.
+2. Atenção: no plano grátis o Google pode usar o conteúdo enviado (fotos de notas, áudios) para melhorar os modelos.
+
+**3. Ligar no servidor**
+- No Render: preencha `TELEGRAM_BOT_TOKEN` e `GEMINI_API_KEY` nas variáveis do serviço. O webhook é registrado
+  sozinho no endereço do Render a cada início.
+- Local (`npm run dev`): `TELEGRAM_BOT_TOKEN=… GEMINI_API_KEY=… npm run dev`. Sem endereço público, o servidor
+  busca as mensagens sozinho. Use **outro bot** para testar localmente — ligar o modo local desliga o webhook do bot.
+- Opcionais: `GEMINI_MODEL` (padrão `gemini-3.8-flash`), `PLUTUS_PUBLIC_URL` (fora do Render), `PLUTUS_TZ`.
+
+**4. Vincular sua conta**: no app, Configurações → Telegram → **Vincular Telegram** → Abrir no Telegram → Iniciar.
+
+Segurança: só chats vinculados por um código de uso único (10 min) são aceitos; o webhook confere o segredo
+que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
+No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
+
+## O que tem nesta versão (v0.13)
+
+- **Bot do Telegram** (v0.13): texto, foto de nota/comprovante ou áudio viram lançamentos na Caixa de entrada para conferir (veja acima).
 
 - **Dívidas** (v0.12): empréstimos, financiamentos, parcelamento de fatura, cheque especial, dívidas com pessoas e acordos.
   Saldo devedor estimado com juros mensais e ajustável pelo valor do credor; parcela vira recorrência (entra no calendário,

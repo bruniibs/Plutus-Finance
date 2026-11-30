@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from "react";
 import { Button, Modal } from "./components/kit";
+import type { InboxDraft } from "../domain/inbox";
 
 export interface TxFormOpts {
   txId?: string; // edição
@@ -7,6 +8,8 @@ export interface TxFormOpts {
   accountId?: string;
   cardId?: string;
   date?: string; // data inicial do formulário (ex.: dia escolhido no calendário)
+  /** revisar um item da caixa de entrada: formulário vem preenchido com o que a IA leu */
+  inbox?: { id: string; draft: InboxDraft; onSaved: () => void };
 }
 
 export interface ConfirmOpts {

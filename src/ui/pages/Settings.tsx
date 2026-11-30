@@ -13,6 +13,7 @@ import { APP_VERSION, BUILD } from "../pwa";
 import { ThemePicker } from "../components/ThemePicker";
 import { THEMES } from "../themes";
 import { InstallPanel } from "../components/InstallPanel";
+import { TelegramPanel } from "../components/TelegramPanel";
 
 export function Settings() {
   const { state, run, replace, notify, startEmpty } = useApp();
@@ -54,6 +55,8 @@ export function Settings() {
         <AccountPanel />
 
         <InstallPanel />
+
+        <TelegramPanel />
 
         <Panel title="Perfil e região">
           <div className="stackf">

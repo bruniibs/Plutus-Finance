@@ -1,4 +1,5 @@
 import type { AppState } from "../domain/types";
+import type { InboxItem } from "../domain/inbox";
 
 export interface User {
   id: string;
@@ -41,4 +42,9 @@ export const api = {
   deleteAccount: (password: string) => call<{ ok: true }>("DELETE", "/api/account", { password }),
   getState: () => call<{ state: unknown; version: number }>("GET", "/api/state"),
   putState: (version: number, state: AppState | null) => call<{ version: number }>("PUT", "/api/state", { version, state }),
+  inbox: () => call<{ items: InboxItem[] }>("GET", "/api/inbox"),
+  deleteInbox: (id: string) => call<{ ok: true }>("DELETE", `/api/inbox/${encodeURIComponent(id)}`),
+  telegram: () => call<{ enabled: boolean; linked: boolean; botUsername: string | null }>("GET", "/api/telegram"),
+  telegramLink: () => call<{ code: string; expiresAt: string; botUsername: string | null; url: string | null }>("POST", "/api/telegram/link", {}),
+  telegramUnlink: () => call<{ ok: true }>("DELETE", "/api/telegram", {}),
 };

@@ -23,3 +23,8 @@ services:
         sync: false
       - key: PLUTUS_INVITE_CODE
         sync: false
+      # bot do Telegram (opcional: deixe em branco para não usar)
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

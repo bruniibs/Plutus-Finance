@@ -1,0 +1,116 @@
+// Lê uma mensagem (texto, foto de nota/comprovante ou áudio) e devolve um rascunho de lançamento.
+// Usa a API do Gemini, que entende imagem e áudio direto — sem OCR ou transcrição separados.
+import type { AppState, ISODate } from "../src/domain/types";
+import { sanitizeDraft, type InboxDraft } from "../src/domain/inbox";
+
+export interface GeminiConfig {
+  apiKey: string;
+  model: string;
+  fetch?: typeof fetch;
+}
+
+export interface ExtractInput {
+  text?: string;
+  file?: { data: Buffer; mime: string };
+  state: AppState | null;
+  today: ISODate;
+}
+
+export type Extracted =
+  | { ok: true; draft: InboxDraft; transcript: string }
+  | { ok: false; reason: string; transcript: string };
+
+export class ExtractError extends Error {}
+
+/** Resumo dos cadastros da pessoa: é com estes ids que a IA preenche conta, cartão e categoria. */
+export function contextOf(s: AppState | null) {
+  if (!s) return { contas: [], cartoes: [], categoriasDespesa: [], categoriasReceita: [] };
+  const catName = (id: string) => {
+    const c = s.categories.find((x) => x.id === id)!;
+    const parent = c.parentId ? s.categories.find((x) => x.id === c.parentId) : undefined;
+    return parent ? `${parent.name} › ${c.name}` : c.name;
+  };
+  const cats = (kind: "income" | "expense") => s.categories.filter((c) => c.kind === kind).map((c) => ({ id: c.id, nome: catName(c.id) }));
+  return {
+    contas: s.accounts.filter((a) => !a.archived).map((a) => ({ id: a.id, nome: a.name, banco: a.institution, tipo: a.type })),
+    cartoes: s.cards.filter((c) => !c.archived).map((c) => ({ id: c.id, nome: c.nickname || c.name, banco: c.institution })),
+    categoriasDespesa: cats("expense"),
+    categoriasReceita: cats("income"),
+  };
+}
+
+const INSTRUCTIONS = `Você registra lançamentos financeiros de uma pessoa no Brasil a partir do que ela manda (texto, foto de nota fiscal/cupom/comprovante ou áudio em português).
+Responda só com o JSON pedido. Regras:
+- ehLancamento=false se a mensagem não descreve um gasto ou recebimento (ex.: "oi", pergunta, foto sem valor). Explique em "motivo", curto, em português.
+- amountCents: valor TOTAL pago em centavos, inteiro (R$ 32,90 = 3290). Em nota fiscal use o total final (depois de descontos), não a soma dos itens nem o troco. Se não der para ler, null.
+- date: data da compra (AAAA-MM-DD). Na nota, use a data de emissão. Se a pessoa disser "ontem", "sexta" etc., calcule a partir de HOJE. Sem informação: HOJE.
+- kind: "income" para dinheiro recebido (salário, pix recebido, venda, reembolso); senão "expense".
+- description: nome curto e útil, como a pessoa escreveria no app (ex.: "Mercado Dia", "Uber", "Farmácia"). Use o nome do estabelecimento se houver. Máx. 40 caracteres.
+- categoryId: o id da categoria da lista que melhor combina (de despesa ou receita conforme kind). Sem boa opção, null.
+- Origem do dinheiro: escolha entre as contas e cartões da lista (use o id em sourceId).
+  · "crédito", "no cartão", "parcelei", "em 3x" ou nota com pagamento em crédito -> sourceType "card".
+  · "pix", "débito", "dinheiro", "transferi" -> sourceType "account".
+  · Só o nome do banco (ex.: "no Nubank"): conta desse banco, a não ser que fale em crédito.
+  · Sem pista: null nos dois campos. Não chute.
+- installments: número de parcelas (só cartão); 1 se à vista ou não informado.
+- notes: itens principais da nota resumidos em uma linha, se for foto; senão "".
+- transcript: o que a pessoa disse (transcrição do áudio) ou escreveu; para foto, "Foto: " + estabelecimento.`;
+
+const SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    ehLancamento: { type: "BOOLEAN" },
+    motivo: { type: "STRING" },
+    transcript: { type: "STRING" },
+    kind: { type: "STRING", enum: ["expense", "income"] },
+    description: { type: "STRING" },
+    amountCents: { type: "INTEGER", nullable: true },
+    date: { type: "STRING" },
+    categoryId: { type: "STRING", nullable: true },
+    sourceType: { type: "STRING", enum: ["account", "card"], nullable: true },
+    sourceId: { type: "STRING", nullable: true },
+    installments: { type: "INTEGER" },
+    notes: { type: "STRING" },
+  },
+  required: ["ehLancamento", "motivo", "transcript", "kind", "description", "amountCents", "date", "categoryId", "sourceType", "sourceId", "installments", "notes"],
+};
+
+export async function extractTransaction(cfg: GeminiConfig, input: ExtractInput): Promise<Extracted> {
+  const doFetch = cfg.fetch ?? fetch;
+  const parts: unknown[] = [{
+    text: `HOJE: ${input.today}\nCADASTROS: ${JSON.stringify(contextOf(input.state))}\n\nMENSAGEM DA PESSOA: ${input.text?.trim() || "(sem texto, veja o anexo)"}`,
+  }];
+  if (input.file) parts.push({ inline_data: { mime_type: input.file.mime, data: input.file.data.toString("base64") } });
+
+  let res: Response;
+  try {
+    res = await doFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+        contents: [{ role: "user", parts }],
+        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
+      }),
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch {
+    throw new ExtractError("Não consegui falar com a IA agora. Tente de novo em instantes.");
+  }
+  if (res.status === 429) throw new ExtractError("A IA atingiu o limite de uso por agora. Tente de novo em alguns minutos.");
+  if (!res.ok) {
+    console.error("Gemini", res.status, (await res.text().catch(() => "")).slice(0, 500));
+    throw new ExtractError(`A IA recusou o pedido (erro ${res.status}).`);
+  }
+  const data: any = await res.json();
+  const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
+  let raw: any;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new ExtractError("A IA devolveu uma resposta que não entendi. Tente mandar de novo.");
+  }
+  const transcript = String(raw?.transcript ?? input.text ?? "").slice(0, 500);
+  if (!raw?.ehLancamento) return { ok: false, reason: String(raw?.motivo || "Não encontrei um gasto ou recebimento nessa mensagem.").slice(0, 300), transcript };
+  return { ok: true, draft: sanitizeDraft(raw, input.state, input.today), transcript };
+}

@@ -5,6 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { DB } from "./db";
 import * as auth from "./auth";
 import { migrate } from "../src/store/migrate";
+import { createLinkCode, handleUpdate, listInbox, telegramStatus, webhookSecret, type TelegramConfig } from "./telegram";
 
 export interface AppOptions {
   db: DB;
@@ -20,6 +21,8 @@ export interface AppOptions {
   inviteCode?: string;
   /** Tamanho máximo do corpo da requisição, em bytes. */
   maxBody?: number;
+  /** Bot do Telegram + IA (opcional: sem isso, a caixa de entrada só fica vazia). */
+  telegram?: TelegramConfig;
 }
 
 const COOKIE = "plutus_sid";
@@ -114,6 +117,13 @@ export function createApp(opts: AppOptions) {
     }
     const route = `${method} ${path}`;
 
+    const inboxItem = /^\/api\/inbox\/([\w-]{1,64})$/.exec(path);
+    if (method === "DELETE" && inboxItem) {
+      const { user } = await requireUser(req);
+      await db.run("DELETE FROM inbox WHERE id = ? AND user_id = ?", [inboxItem[1], user.id]);
+      return send(res, 200, { ok: true });
+    }
+
     switch (route) {
       case "GET /api/health":
         return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode, version: BUILD });
@@ -192,10 +202,48 @@ export function createApp(opts: AppOptions) {
         // apaga explicitamente (no banco remoto não dá para contar com ON DELETE CASCADE ligado)
         await db.batch([
           { sql: "DELETE FROM sessions WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM inbox WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM telegram_links WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM telegram_codes WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM states WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM users WHERE id = ?", args: [user.id] },
         ]);
         return send(res, 200, { ok: true }, { "Set-Cookie": clearCookie() });
+      }
+
+      case "GET /api/inbox": {
+        const { user } = await requireUser(req);
+        return send(res, 200, { items: await listInbox(db, user.id) });
+      }
+
+      case "GET /api/telegram": {
+        const { user } = await requireUser(req);
+        return send(res, 200, { enabled: !!opts.telegram, botUsername: opts.telegram?.botUsername ?? null, linked: await telegramStatus(db, user.id) });
+      }
+
+      case "POST /api/telegram/link": {
+        const { user } = await requireUser(req);
+        if (!opts.telegram) throw new HttpError(503, "O bot do Telegram não está configurado neste servidor.");
+        const { code, expiresAt } = await createLinkCode(db, user.id);
+        const bot = opts.telegram.botUsername;
+        return send(res, 200, { code, expiresAt, botUsername: bot ?? null, url: bot ? `https://t.me/${bot}?start=${code}` : null });
+      }
+
+      case "DELETE /api/telegram": {
+        const { user } = await requireUser(req);
+        await db.run("DELETE FROM telegram_links WHERE user_id = ?", [user.id]);
+        return send(res, 200, { ok: true });
+      }
+
+      case "POST /api/telegram/webhook": {
+        if (!opts.telegram) throw new HttpError(404, "Rota não encontrada.");
+        const given = Buffer.from(String(req.headers["x-telegram-bot-api-secret-token"] ?? ""));
+        const expected = Buffer.from(webhookSecret(opts.telegram.token));
+        if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw new HttpError(401, "Não autorizado.");
+        const update = await readJson(req, 1024 * 1024);
+        // responde 200 mesmo se der erro: senão o Telegram fica reenviando a mesma mensagem
+        try { await handleUpdate(db, opts.telegram, update); } catch (e) { console.error(e); }
+        return send(res, 200, { ok: true });
       }
 
       case "GET /api/state": {

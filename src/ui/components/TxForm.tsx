@@ -13,6 +13,7 @@ import { useUI } from "../ui";
 import { Button, Field, Modal, MoneyInput, Segmented, Toggle } from "./kit";
 import { CategorySelect, SourceSelect } from "./pickers";
 import { balancesById } from "../../domain/ledger";
+import { inboxKey } from "../../domain/inbox";
 
 type Kind = "expense" | "income" | "transfer";
 
@@ -37,6 +38,16 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
       firstInvoice: null, paymentMethod: t.paymentMethod, notes: t.notes, tags: t.tags.join(", "), groupId: undefined as string | undefined,
     };
   }
+  const d = opts?.inbox?.draft;
+  if (d) {
+    const src = d.source ?? "acc:" + firstAcc;
+    return {
+      kind: d.kind as Kind, source: src, amount: d.amount, description: d.description, date: d.date, dueDate: "",
+      status: (d.date > today ? "pending" : "paid") as TxStatus, toAccountId: null as string | null,
+      categoryId: d.categoryId, installments: src.startsWith("card:") ? d.installments : 1, firstInvoice: null as string | null,
+      paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes: d.notes, tags: "", groupId: undefined as string | undefined,
+    };
+  }
   const source = opts?.cardId ? "card:" + opts.cardId : "acc:" + (opts?.accountId ?? firstAcc);
   return {
     kind: (opts?.kind ?? "expense") as Kind, source, amount: null as number | null, description: "", date: opts?.date ?? today, dueDate: "",
@@ -46,7 +57,8 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
 }
 
 export function TxForm() {
-  const { state, run, today } = useApp();
+  const store = useApp();
+  const { state, today } = store;
   const ui = useUI();
   const opts = ui.txForm;
   const editing = !!opts?.txId;
@@ -92,6 +104,11 @@ export function TxForm() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    const fromInbox = opts?.inbox;
+    if (fromInbox && A.inboxAlreadyApplied(state, fromInbox.id)) { fromInbox.onSaved(); ui.closeTx(); return; }
+    // vindo da caixa de entrada: marca o que for criado, para confirmar duas vezes não duplicar
+    const run = (fn: (s: AppState) => AppState, msg?: string, o?: { undoable?: boolean }) =>
+      store.run(fromInbox ? (s) => A.tagCreated(s, fn(s), inboxKey(fromInbox.id)) : fn, msg, o);
     const tags = f.tags.split(",").map((t) => t.trim()).filter(Boolean);
     let ok: boolean;
     if (repeat && f.kind !== "transfer") {
@@ -118,10 +135,10 @@ export function TxForm() {
         accountId: sourceId, toAccountId: f.toAccountId, categoryId: f.categoryId, paymentMethod: f.paymentMethod, notes: f.notes, tags,
       }, editing ? opts!.txId : undefined), editing ? "Lançamento atualizado." : "Lançamento registrado.", { undoable: true });
     }
-    if (ok) ui.closeTx();
+    if (ok) { fromInbox?.onSaved(); ui.closeTx(); }
   };
 
-  const title = editing ? "Editar lançamento" : "Novo lançamento";
+  const title = editing ? "Editar lançamento" : opts?.inbox ? "Revisar lançamento do Telegram" : "Novo lançamento";
   const pendingLabel = f.kind === "income" ? "A receber" : "A pagar";
   const doneLabel = f.kind === "income" ? "Recebido" : f.kind === "transfer" ? "Feita" : "Pago";
 

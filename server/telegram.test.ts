@@ -1,0 +1,237 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import type { Server } from "node:http";
+import { openDb, type DB } from "./db";
+import { startServer } from "./app";
+import { webhookSecret, type TelegramConfig } from "./telegram";
+import { extractTransaction, type ExtractInput } from "./extract";
+import { emptyState } from "../src/store/defaults";
+import type { AppState } from "../src/domain/types";
+
+const TOKEN = "123456:TESTE";
+let server: Server;
+let db: DB;
+let base = "";
+
+/** Tudo que o "Telegram" recebeu do servidor. */
+const sent: { method: string; body: any }[] = [];
+const said = (chat: number) => sent.filter((s) => s.method === "sendMessage" && s.body.chat_id === String(chat)).map((s) => s.body.text as string);
+const lastSaid = (chat: number) => said(chat).at(-1) ?? "";
+
+const extractCalls: ExtractInput[] = [];
+let nextExtract: any = null;
+
+const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+  const u = String(url);
+  if (u.startsWith(`https://api.telegram.org/file/bot${TOKEN}/`)) return new Response(Buffer.from("FOTO-BYTES"));
+  const method = u.split("/").at(-1)!;
+  const body = init?.body ? JSON.parse(String(init.body)) : {};
+  sent.push({ method, body });
+  const result = method === "getFile" ? { file_path: "photos/x.jpg", file_size: 10 } : true;
+  return new Response(JSON.stringify({ ok: true, result }), { headers: { "Content-Type": "application/json" } });
+}) as typeof fetch;
+
+const telegram: TelegramConfig = {
+  token: TOKEN,
+  gemini: { apiKey: "x", model: "x" },
+  botUsername: "plutus_teste_bot",
+  fetch: fakeFetch,
+  extract: async (input) => { extractCalls.push(input); return nextExtract; },
+};
+
+before(async () => {
+  db = await openDb(":memory:");
+  server = await startServer({ db, port: 0, telegram });
+  const addr = server.address();
+  base = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+});
+after(() => { server.close(); db.close(); });
+
+function client() {
+  let cookie = "";
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0];
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  };
+  return { call };
+}
+
+let updateId = 1000;
+async function webhook(update: any, secret = webhookSecret(TOKEN)) {
+  const res = await fetch(base + "/api/telegram/webhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": secret },
+    body: JSON.stringify(update),
+  });
+  return res.status;
+}
+const message = (chat: number, extra: Record<string, unknown>) =>
+  ({ update_id: ++updateId, message: { message_id: updateId, chat: { id: chat, type: "private" }, date: 0, ...extra } });
+
+function stateWithAccount(): AppState {
+  const s = emptyState();
+  s.accounts.push({ id: "nubank", name: "Nubank", institution: "Nubank", type: "digital", initialBalance: 0, color: "#000", icon: "bank", includeInTotal: true, archived: false });
+  return s;
+}
+
+let n = 0;
+async function linkedUser(chat: number) {
+  const c = client();
+  await c.call("POST", "/api/auth/register", { email: `tg${++n}@exemplo.com`, password: "senha-forte" });
+  await c.call("PUT", "/api/state", { version: 0, state: stateWithAccount() });
+  const link = await c.call("POST", "/api/telegram/link");
+  assert.equal(link.status, 200);
+  assert.equal(link.body.url, `https://t.me/plutus_teste_bot?start=${link.body.code}`);
+  assert.equal(await webhook(message(chat, { text: `/start ${link.body.code}` })), 200);
+  assert.match(lastSaid(chat), /ligado à sua conta/);
+  return c;
+}
+
+const draftOk = (over: Record<string, unknown> = {}) => ({
+  ok: true, transcript: "32,90 mercado no nubank",
+  draft: { kind: "expense", description: "Mercado", amount: 3290, date: "2026-11-30", categoryId: null, source: "acc:nubank", installments: 1, notes: "", ...over },
+});
+
+test("webhook recusa chamada sem o segredo do Telegram", async () => {
+  assert.equal(await webhook(message(1, { text: "oi" }), "errado"), 401);
+  assert.equal(await webhook(message(1, { text: "oi" }), ""), 401);
+});
+
+test("chat não vinculado recebe instruções e nada é processado", async () => {
+  const before = extractCalls.length;
+  await webhook(message(77, { text: "gastei 10 no pão" }));
+  assert.match(lastSaid(77), /Configurações → Telegram/);
+  assert.equal(extractCalls.length, before);
+});
+
+test("código inválido não vincula; código só vale uma vez", async () => {
+  await webhook(message(78, { text: "/start ABCDEFGH" }));
+  assert.match(lastSaid(78), /não vale mais/);
+
+  const c = client();
+  await c.call("POST", "/api/auth/register", { email: "codigo@exemplo.com", password: "senha-forte" });
+  const { body } = await c.call("POST", "/api/telegram/link");
+  await webhook(message(79, { text: `/start ${body.code}` }));
+  assert.match(lastSaid(79), /ligado/);
+  await webhook(message(80, { text: `/start ${body.code}` })); // outro chat tentando reaproveitar
+  assert.match(lastSaid(80), /não vale mais/);
+  assert.equal((await c.call("GET", "/api/telegram")).body.linked, true);
+});
+
+test("texto vira item na caixa de entrada, com os cadastros da pessoa como contexto", async () => {
+  const c = await linkedUser(100);
+  nextExtract = draftOk();
+  await webhook(message(100, { text: "32,90 mercado no nubank" }));
+  const call = extractCalls.at(-1)!;
+  assert.equal(call.text, "32,90 mercado no nubank");
+  assert.equal(call.state?.accounts[0].id, "nubank");
+  assert.match(call.today, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(lastSaid(100), /Mercado · R\$ 32,90 · Nubank/);
+
+  const inbox = await c.call("GET", "/api/inbox");
+  assert.equal(inbox.body.items.length, 1);
+  assert.equal(inbox.body.items[0].draft.amount, 3290);
+  assert.equal(inbox.body.items[0].origin, "texto");
+});
+
+test("a mesma atualização reenviada pelo Telegram só é processada uma vez", async () => {
+  const c = await linkedUser(101);
+  nextExtract = draftOk();
+  const u = message(101, { text: "uber 20" });
+  await webhook(u);
+  await webhook(u);
+  assert.equal((await c.call("GET", "/api/inbox")).body.items.length, 1);
+});
+
+test("foto: baixa o arquivo e manda para a IA; avisa o que faltou", async () => {
+  const c = await linkedUser(102);
+  nextExtract = draftOk({ amount: null, source: null });
+  await webhook(message(102, { photo: [{ file_id: "pequena", file_size: 5 }, { file_id: "grande", file_size: 9 }], caption: "nota" }));
+  assert.equal(sent.filter((s) => s.method === "getFile").at(-1)!.body.file_id, "grande");
+  const call = extractCalls.at(-1)!;
+  assert.equal(call.file?.mime, "image/jpeg");
+  assert.equal(call.file?.data.toString(), "FOTO-BYTES");
+  assert.match(lastSaid(102), /Não identifiquei o valor nem a conta\/cartão/);
+  assert.equal((await c.call("GET", "/api/inbox")).body.items[0].origin, "foto");
+});
+
+test("mensagem que não é lançamento não entra na caixa", async () => {
+  const c = await linkedUser(103);
+  nextExtract = { ok: false, reason: "Isso parece uma pergunta, não um gasto.", transcript: "quanto gastei?" };
+  await webhook(message(103, { text: "quanto gastei?" }));
+  assert.match(lastSaid(103), /parece uma pergunta/);
+  assert.equal((await c.call("GET", "/api/inbox")).body.items.length, 0);
+});
+
+test("/desfazer apaga o último item; app apaga item só da própria conta", async () => {
+  const a = await linkedUser(104);
+  const b = await linkedUser(105);
+  nextExtract = draftOk();
+  await webhook(message(104, { text: "a" }));
+  await webhook(message(104, { text: "b" }));
+  await webhook(message(104, { text: "/desfazer" }));
+  assert.match(lastSaid(104), /Apaguei/);
+  const items = (await a.call("GET", "/api/inbox")).body.items;
+  assert.equal(items.length, 1);
+
+  await b.call("DELETE", `/api/inbox/${items[0].id}`); // outra pessoa: não apaga
+  assert.equal((await a.call("GET", "/api/inbox")).body.items.length, 1);
+  await a.call("DELETE", `/api/inbox/${items[0].id}`);
+  assert.equal((await a.call("GET", "/api/inbox")).body.items.length, 0);
+});
+
+test("desvincular pelo app faz o bot parar de aceitar o chat", async () => {
+  const c = await linkedUser(106);
+  assert.equal((await c.call("DELETE", "/api/telegram")).status, 200);
+  assert.equal((await c.call("GET", "/api/telegram")).body.linked, false);
+  await webhook(message(106, { text: "pão 8" }));
+  assert.match(lastSaid(106), /ligue este chat/);
+});
+
+test("vincular de novo troca o chat antigo pelo novo", async () => {
+  const c = await linkedUser(107);
+  const { body } = await c.call("POST", "/api/telegram/link");
+  await webhook(message(108, { text: `/start ${body.code}` }));
+  await webhook(message(107, { text: "pão 8" }));
+  assert.match(lastSaid(107), /ligue este chat/);
+});
+
+test("grupos são ignorados", async () => {
+  const before = sent.length;
+  await webhook({ update_id: ++updateId, message: { chat: { id: -5, type: "group" }, text: "oi" } });
+  assert.equal(sent.length, before);
+});
+
+/* ---------- leitura da resposta do Gemini ---------- */
+
+const gemini = (payload: unknown, status = 200) => (async () =>
+  new Response(JSON.stringify(status === 200 ? { candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }] } : { error: {} }), { status })) as unknown as typeof fetch;
+
+test("extração: confere ids e valores que vieram da IA", async () => {
+  const s = stateWithAccount();
+  const food = s.categories.find((c) => c.kind === "expense")!;
+  const base = { ehLancamento: true, motivo: "", transcript: "t", kind: "expense", description: "  Padaria  ", date: "2026-11-29", installments: 3, notes: "" };
+
+  const ok = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, amountCents: 1250, categoryId: food.id, sourceType: "account", sourceId: "nubank" }) }, { text: "x", state: s, today: "2026-11-30" });
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.deepEqual([ok.draft.amount, ok.draft.categoryId, ok.draft.source, ok.draft.description, ok.draft.date], [1250, food.id, "acc:nubank", "Padaria", "2026-11-29"]);
+    assert.equal(ok.draft.installments, 1); // parcelas só valem para cartão
+  }
+
+  const bad = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, amountCents: -5, date: "ontem", categoryId: "inventada", sourceType: "card", sourceId: "nubank" }) }, { text: "x", state: s, today: "2026-11-30" });
+  assert.ok(bad.ok);
+  if (bad.ok) assert.deepEqual([bad.draft.amount, bad.draft.date, bad.draft.categoryId, bad.draft.source], [null, "2026-11-30", null, null]);
+
+  const no = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, ehLancamento: false, motivo: "Só um oi." }) }, { text: "oi", state: s, today: "2026-11-30" });
+  assert.deepEqual(no.ok ? null : no.reason, "Só um oi.");
+
+  await assert.rejects(extractTransaction({ apiKey: "k", model: "m", fetch: gemini({}, 429) }, { text: "x", state: s, today: "2026-11-30" }), /limite de uso/);
+});

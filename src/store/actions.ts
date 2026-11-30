@@ -13,6 +13,7 @@ import { accountEffect as accountEffectOf } from "../domain/ledger";
 import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
 import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
 import { uid } from "./defaults";
+import { inboxKey, type InboxItem } from "../domain/inbox";
 
 export class ValidationError extends Error {}
 function fail(msg: string): never {
@@ -817,4 +818,32 @@ export function matchBankBalance(s: AppState, accountId: string, bankBalance: Ce
   const diff = bankBalance - balanceOn(s, accountId, date);
   if (!diff) return s;
   return { ...s, accounts: s.accounts.map((a) => (a.id === accountId ? { ...a, initialBalance: a.initialBalance + diff } : a)) };
+}
+
+// ---------------------------------------------------------------- caixa de entrada (bot do Telegram)
+
+/**
+ * Marca com `key` os lançamentos que `next` criou em relação a `prev` (para não duplicar
+ * se o mesmo item da caixa de entrada for confirmado duas vezes).
+ */
+export function tagCreated(prev: AppState, next: AppState, key: string): AppState {
+  const old = new Set(prev.transactions.map((t) => t.id));
+  return { ...next, transactions: next.transactions.map((t) => (old.has(t.id) ? t : { ...t, importKey: key })) };
+}
+
+export const inboxAlreadyApplied = (s: AppState, itemId: string) => s.transactions.some((t) => t.importKey === inboxKey(itemId));
+
+/** Confirma um item da caixa de entrada como está (o botão "Adicionar"). */
+export function applyInboxItem(s: AppState, item: InboxItem): AppState {
+  if (inboxAlreadyApplied(s, item.id)) return s;
+  const d = item.draft;
+  if (d.amount == null) fail("A IA não identificou o valor — use Revisar para completar.");
+  if (!d.source) fail("A IA não identificou a conta ou o cartão — use Revisar para escolher.");
+  const [type, id] = d.source.split(":");
+  const notes = d.notes;
+  const next = type === "card"
+    ? saveCardPurchase(s, { description: d.description, amount: d.amount, date: d.date, installments: d.installments, cardId: id, categoryId: d.categoryId, notes, tags: [], firstInvoice: null })
+    : saveTransaction(s, { kind: d.kind, description: d.description, amount: d.amount, date: d.date, dueDate: null, status: "paid", accountId: id, toAccountId: null,
+        categoryId: d.categoryId, paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes, tags: [] });
+  return tagCreated(s, next, inboxKey(item.id));
 }
