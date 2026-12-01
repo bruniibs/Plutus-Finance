@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from "react";
-import { LuPause, LuPencil, LuPlay, LuPlus, LuRepeat, LuTrash2 } from "react-icons/lu";
+import { LuPause, LuPencil, LuPlay, LuPlus, LuRepeat, LuSplit, LuTrash2 } from "react-icons/lu";
 import type { Frequency, Recurrence } from "../../domain/types";
 import { addDays, formatDate, relativeDay } from "../../domain/dates";
 import { FREQUENCY_LABEL, frequencyText, monthlyEquivalent, nextOccurrence, occurrencesBetween } from "../../domain/recurrence";
-import { sum } from "../../domain/money";
+import { formatBRL, sum } from "../../domain/money";
+import { isSplit } from "../../domain/splits";
+import { splitNames, splitTitle } from "./Transactions";
+import { SplitEditor, rowsFromSplits, splitRemainder, splitsFromRows, type SplitRow } from "../components/SplitEditor";
 import * as A from "../../store/actions";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
@@ -33,20 +36,27 @@ export function RecurrenceForm({ draft, onClose }: { draft: Draft; onClose: () =
     return occurrencesBetween(r, f.startDate, addDays(f.startDate, 800)).slice(0, 4);
   }, [f]);
   const pastCount = !editing && f.startDate < today ? preview.filter((d) => d < today).length : 0;
+  const [rows, setRows] = useState<SplitRow[]>(() => rowsFromSplits(draft.splits, draft.categoryId));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (run((s) => A.saveRecurrence(s, f, today), editing ? "Recorrência atualizada. Cobranças futuras ajustadas." : "Recorrência criada.", { undoable: true })) onClose();
+    const rest = splitRemainder(rows, f.amount);
+    if (rows.length && rest < 0) {
+      run(() => { throw new A.ValidationError(`As categorias somam ${formatBRL(-rest)} a mais que o valor de cada cobrança.`); });
+      return;
+    }
+    const input = { ...f, splits: splitsFromRows(rows, f.categoryId, f.amount) };
+    if (run((s) => A.saveRecurrence(s, input, today), editing ? "Recorrência atualizada. Cobranças futuras ajustadas." : "Recorrência criada.", { undoable: true })) onClose();
   };
 
   return (
     <Modal title={editing ? "Editar recorrência" : "Nova recorrência"} onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="recform">Salvar</Button></>}>
       <form id="recform" onSubmit={submit} className={`txform k-${f.kind}`}>
-        {!editing && <Segmented label="Tipo" value={f.kind} onChange={(k) => setF((p) => ({ ...p, kind: k, categoryId: null, cardId: k === "income" ? null : p.cardId, accountId: k === "income" && !p.accountId ? accounts[0]?.id ?? null : p.accountId }))} options={[{ value: "expense", label: "Despesa fixa" }, { value: "income", label: "Receita fixa" }]} />}
+        {!editing && <Segmented label="Tipo" value={f.kind} onChange={(k) => { setRows([]); setF((p) => ({ ...p, kind: k, categoryId: null, cardId: k === "income" ? null : p.cardId, accountId: k === "income" && !p.accountId ? accounts[0]?.id ?? null : p.accountId })); }} options={[{ value: "expense", label: "Despesa fixa" }, { value: "income", label: "Receita fixa" }]} />}
         <Field label="Valor de cada cobrança">{(id) => <MoneyInput id={id} big value={f.amount || null} onChange={(v) => set("amount", v ?? 0)} />}</Field>
         <div className="grid2">
           <Field label="Nome">{(id) => <input id={id} value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={60} placeholder={f.kind === "income" ? "Ex.: Salário" : "Ex.: Internet"} />}</Field>
-          <Field label="Categoria">{(id) => <CategorySelect id={id} kind={f.kind} value={f.categoryId} onChange={(v) => set("categoryId", v)} categories={state.categories} />}</Field>
+          <Field label={rows.length ? "Categoria principal" : "Categoria"}>{(id) => <CategorySelect id={id} kind={f.kind} value={f.categoryId} onChange={(v) => set("categoryId", v)} categories={state.categories} />}</Field>
           <Field label="Frequência">{(id) => (
             <select id={id} value={f.frequency} onChange={(e) => setF((p) => ({ ...p, frequency: e.target.value as Frequency, custom: e.target.value === "custom" ? p.custom ?? { every: 1, unit: "months" } : null }))}>
               {Object.entries(FREQUENCY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -69,6 +79,8 @@ export function RecurrenceForm({ draft, onClose }: { draft: Draft; onClose: () =
           <Field label="Primeira cobrança" hint="Define o dia das próximas.">{(id) => <input id={id} type="date" value={f.startDate} onChange={(e) => set("startDate", e.target.value)} required />}</Field>
           <Field label="Termina em (opcional)">{(id) => <input id={id} type="date" value={f.endDate ?? ""} min={f.startDate} onChange={(e) => set("endDate", e.target.value || null)} />}</Field>
         </div>
+        <SplitEditor kind={f.kind} total={f.amount || null} main={f.categoryId} rows={rows} onChange={setRows} compact
+          title={f.kind === "income" ? "De onde vem cada parte?" : "Que outras categorias entram em cada cobrança?"} />
         {preview.length > 0 && <p className="card-hint"><LuRepeat /> Próximas: {preview.map((d) => formatDate(d)).join(" · ")}{f.frequency !== "monthly" && f.amount > 0 && <> — equivale a <b><Money cents={monthlyEquivalent({ ...f } as Recurrence)} /></b> por mês</>}</p>}
         {pastCount > 0 && (
           <Toggle checked={!!f.backfillPaid} onChange={(v) => set("backfillPaid", v)} label={`Registrar as ${pastCount > 3 ? "" : pastCount + " "}cobranças anteriores a hoje como já pagas`} />
@@ -115,7 +127,7 @@ export function Recurrences() {
         <IconDot name={cat?.icon ?? "repeat"} color={cat?.color ?? "#8b74f0"} />
         <button className="row-main as-btn" onClick={() => setForm({ ...r })}>
           <strong>{r.name}</strong>
-          <small>{frequencyText(r)} · {card ? `${card.nickname || card.name} (crédito)` : acc?.name ?? "—"}{r.endDate && ` · até ${formatDate(r.endDate)}`}</small>
+          <small>{frequencyText(r)}{isSplit(r) && <> · <span className="split-label" title={splitTitle(state, r)}><LuSplit aria-label="dividido" /> {splitNames(state, r)}</span></>} · {card ? `${card.nickname || card.name} (crédito)` : acc?.name ?? "—"}{r.endDate && ` · até ${formatDate(r.endDate)}`}</small>
         </button>
         <div className="rec-next">
           <small>{r.active ? "Próxima" : "Pausada"}</small>

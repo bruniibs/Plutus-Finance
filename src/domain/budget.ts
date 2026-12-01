@@ -76,7 +76,7 @@ export function spendingByRoot(state: AppState, month: MonthKey, today: ISODate)
     if (r.kind !== "expense") continue;
     const card = r.cardId ? state.cards.find((c) => c.id === r.cardId) : undefined;
     const ref = card ? invoiceForPurchase(card, v.date) : monthKey(v.date);
-    if (ref === month) add(r.categoryId, 0, r.amount);
+    if (ref === month) for (const p of categoryParts(r, r.amount)) add(p.categoryId, 0, p.value);
   }
   return out;
 }

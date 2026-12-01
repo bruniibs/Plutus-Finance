@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
-import { LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight, LuChevronDown, LuCreditCard, LuPlus, LuRepeat, LuSplit, LuX } from "react-icons/lu";
-import type { AppState, Category, CategoryKind, Frequency, Split, TxStatus } from "../../domain/types";
+import { LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight, LuChevronDown, LuCreditCard, LuRepeat } from "react-icons/lu";
+import type { AppState, Category, CategoryKind, Frequency, TxStatus } from "../../domain/types";
+import { SplitEditor, rowsFromSplits, splitRemainder, splitsFromRows, type SplitRow } from "./SplitEditor";
 import { FREQUENCY_LABEL } from "../../domain/recurrence";
 import { addMonthsToKey, formatDate, formatMonth } from "../../domain/dates";
 import { formatBRL } from "../../domain/money";
@@ -10,25 +11,16 @@ import * as A from "../../store/actions";
 import { PAYMENT_METHODS } from "../../store/defaults";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
-import { Button, Field, IconButton, Modal, MoneyInput, Segmented, Toggle } from "./kit";
+import { Button, Field, Modal, MoneyInput, Segmented, Toggle } from "./kit";
 import { CategorySelect, SourceSelect } from "./pickers";
 import { balancesById } from "../../domain/ledger";
 import { inboxKey } from "../../domain/inbox";
 
 type Kind = "expense" | "income" | "transfer";
-/** Parte extra da divisão (a categoria principal fica com o que sobrar do total). */
-type SplitRow = { key: number; categoryId: string | null; amount: number | null };
 
 export { CategorySelect } from "./pickers";
 
-let rowKey = 0;
-/** Linhas extras da divisão ao editar: tudo menos a parte da categoria principal. */
-function initialRows(splits: Split[] | null, main: string | null): SplitRow[] {
-  if (!splits || splits.length < 2) return [];
-  let skipped = false;
-  return splits.filter((p) => (!skipped && p.categoryId === main ? ((skipped = true), false) : true))
-    .map((p) => ({ key: ++rowKey, categoryId: p.categoryId, amount: p.amount }));
-}
+const initialRows = rowsFromSplits;
 
 function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], today: string) {
   const firstAcc = state.accounts.find((a) => !a.archived)?.id ?? null;
@@ -59,7 +51,7 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
       status: (d.date > today ? "pending" : "paid") as TxStatus, toAccountId: null as string | null,
       categoryId: d.categoryId, installments: src.startsWith("card:") ? d.installments : 1, firstInvoice: null as string | null,
       paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes: d.notes, tags: "", groupId: undefined as string | undefined,
-      rows: [] as SplitRow[],
+      rows: initialRows(d.splits, d.categoryId),
     };
   }
   const source = opts?.cardId ? "card:" + opts.cardId : "acc:" + (opts?.accountId ?? firstAcc);
@@ -103,10 +95,7 @@ export function TxForm() {
 
   // dividir em categorias: a principal fica com o que sobrar do total
   const splitting = f.kind !== "transfer" && f.rows.length > 0;
-  const remainder = (f.amount ?? 0) - f.rows.reduce((a, r) => a + (r.amount ?? 0), 0);
-  const setRow = (key: number, patch: Partial<SplitRow>) => setF((p) => ({ ...p, rows: p.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) }));
-  const addRow = () => setF((p) => ({ ...p, rows: [...p.rows, { key: ++rowKey, categoryId: null, amount: null }] }));
-  const mainName = state.categories.find((c) => c.id === f.categoryId)?.name ?? "Sem categoria";
+  const remainder = splitRemainder(f.rows, f.amount);
 
   const linkedGoal = editing ? state.goals.find((g) => g.entries.some((e) => e.txId === opts?.txId)) : undefined;
   if (linkedGoal) {
@@ -136,15 +125,13 @@ export function TxForm() {
       store.run(() => { throw new A.ValidationError(`As categorias somam ${formatBRL(-remainder)} a mais que o valor total.`); });
       return;
     }
-    const splits: Split[] | null = splitting
-      ? [{ categoryId: f.categoryId, amount: remainder }, ...f.rows.filter((r) => r.amount).map((r) => ({ categoryId: r.categoryId, amount: r.amount! }))]
-      : null;
+    const splits = splitting ? splitsFromRows(f.rows, f.categoryId, f.amount) : null;
     let ok: boolean;
-    if (repeat && !splitting && f.kind !== "transfer") {
+    if (repeat && f.kind !== "transfer") {
       ok = run((s) => {
         let n = A.saveRecurrence(s, {
           name: f.description || (f.kind === "income" ? "Receita fixa" : "Despesa fixa"), kind: f.kind as "income" | "expense", amount: f.amount ?? 0,
-          frequency: freq, custom: null, startDate: f.date, endDate: null, categoryId: f.categoryId,
+          frequency: freq, custom: null, startDate: f.date, endDate: null, categoryId: f.categoryId, splits,
           accountId: isCard ? null : sourceId, cardId: isCard ? sourceId : null, isSubscription: isSub, active: true,
           paymentMethod: f.paymentMethod, notes: f.notes, tags, includeStart: true,
         }, today);
@@ -209,28 +196,9 @@ export function TxForm() {
           )}
         </div>
 
-        {f.kind !== "transfer" && (splitting ? (
-          <div className="split-box">
-            <p className="split-head"><LuSplit /> <span>{f.kind === "income" ? "De onde veio cada parte?" : "O que mais tinha nessa compra?"}</span></p>
-            <ul className="split-rows">
-              {f.rows.map((r, i) => (
-                <li key={r.key}>
-                  <CategorySelect id={`split-cat-${r.key}`} ariaLabel={`Categoria da parte ${i + 1}`} kind={f.kind as CategoryKind} value={r.categoryId} onChange={(v) => setRow(r.key, { categoryId: v })} categories={state.categories} />
-                  <MoneyInput ariaLabel={`Valor da parte ${i + 1}`} value={r.amount} onChange={(v) => setRow(r.key, { amount: v })} />
-                  <IconButton label={`Remover parte ${i + 1}`} onClick={() => setF((p) => ({ ...p, rows: p.rows.filter((x) => x.key !== r.key) }))}><LuX /></IconButton>
-                </li>
-              ))}
-            </ul>
-            <div className="split-foot">
-              <Button variant="soft" icon={<LuPlus />} onClick={addRow}>Outra categoria</Button>
-              {remainder >= 0
-                ? <p className="split-rest"><b>{mainName}</b> fica com <b>{formatBRL(remainder)}</b>{!f.amount && " — informe o valor total"}</p>
-                : <p className="split-rest bad">Passou <b>{formatBRL(-remainder)}</b> do valor total</p>}
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="split-add" onClick={addRow}><LuSplit /> Dividir em categorias <small>ex.: mercado com besteira e higiene</small></button>
-        ))}
+        {f.kind !== "transfer" && (
+          <SplitEditor kind={f.kind as CategoryKind} total={f.amount} main={f.categoryId} rows={f.rows} onChange={(rows) => set("rows", rows)} />
+        )}
 
         {isCard && invoiceInfo && (
           <div className="card-box">
@@ -266,7 +234,7 @@ export function TxForm() {
           </div>
         )}
 
-        {!editing && !splitting && f.kind !== "transfer" && (!isCard || f.installments === 1) && (
+        {!editing && f.kind !== "transfer" && (!isCard || f.installments === 1) && (
           <div className="repeat-box">
             <Toggle checked={repeat} onChange={setRepeat} label="Repetir" />
             {repeat && (

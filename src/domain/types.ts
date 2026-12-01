@@ -134,6 +134,8 @@ export interface Recurrence {
   endDate: ISODate | null; // última cobrança possível
   since: ISODate; // ocorrências antes desta data não são geradas (ex.: data de criação)
   categoryId: string | null;
+  /** Dividida em categorias (cada cobrança sai dividida igual). */
+  splits?: Split[] | null;
   accountId: string | null;
   cardId: string | null; // assinatura no cartão
   isSubscription: boolean;

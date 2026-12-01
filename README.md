@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.14)
+## O que tem nesta versão (v0.15)
+
+- **Divisão pelo Telegram e nas recorrências** (v0.15): mande "mercado 250, sendo 30 de besteira e 25 de higiene" (ou a foto do cupom) e o bot já monta o lançamento dividido — na foto, ele soma os itens de cada outra categoria (partes a partir de R$ 5). Recorrências também podem ser divididas, e cada cobrança sai dividida igual.
 
 - **Dividir em categorias** (v0.14): uma compra (ex.: mercado com besteira e higiene junto) continua sendo um lançamento só, mas cada parte conta na sua categoria em orçamentos, relatórios e gráficos. A categoria principal fica com o que sobrar. Funciona em conta e no cartão (parcelas e estornos na mesma proporção).
 

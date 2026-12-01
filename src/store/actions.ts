@@ -395,16 +395,20 @@ export function deleteCategory(s: AppState, id: string, reassignTo: string | nul
     ...s,
     categories: s.categories.filter((c) => !ids.has(c.id)),
     budgets: s.budgets.filter((b) => !ids.has(b.categoryId)),
-    transactions: s.transactions.map((t) => {
-      const hit = (c: string | null) => !!c && ids.has(c);
-      if (isSplit(t) && t.splits!.some((p) => hit(p.categoryId))) {
-        const moved = t.splits!.map((p) => (hit(p.categoryId) ? { ...p, categoryId: reassignTo } : p));
-        const n = normalizeSplits(moved, t.amount)!; // junta partes que caíram na mesma categoria
-        return { ...t, splits: n.splits, categoryId: n.categoryId };
-      }
-      return hit(t.categoryId) ? { ...t, categoryId: reassignTo } : t;
-    }),
+    transactions: s.transactions.map((t) => reassignCategory(t, ids, reassignTo)),
+    recurrences: s.recurrences.map((r) => reassignCategory(r, ids, reassignTo)),
   };
+}
+
+/** Troca as categorias excluídas por `to` (inclusive dentro da divisão, juntando partes que caírem juntas). */
+function reassignCategory<T extends { amount: Cents; categoryId: string | null; splits?: Split[] | null }>(t: T, ids: Set<string>, to: string | null): T {
+  const hit = (c: string | null) => !!c && ids.has(c);
+  if (isSplit(t) && t.splits!.some((p) => hit(p.categoryId))) {
+    const moved = t.splits!.map((p) => (hit(p.categoryId) ? { ...p, categoryId: to } : p));
+    const n = normalizeSplits(moved, t.amount)!;
+    return { ...t, splits: n.splits, categoryId: n.categoryId };
+  }
+  return hit(t.categoryId) ? { ...t, categoryId: to } : t;
 }
 
 export const countCategoryUse = (s: AppState, id: string) => {
@@ -453,8 +457,11 @@ export function saveRecurrence(s: AppState, input: RecurrenceInput, today: ISODa
       : input.startDate >= today ? input.startDate : today;
   const { backfillPaid, includeStart, ...rest } = input;
   void includeStart;
+  const cat = checkSplits(s, input.splits, input.amount, input.kind, input.categoryId);
   const rec: Recurrence = {
     ...rest,
+    categoryId: cat.categoryId,
+    splits: cat.splits,
     name: input.name.trim(),
     id: prev?.id ?? uid(),
     custom: input.frequency === "custom" ? input.custom : null,
@@ -887,8 +894,8 @@ export function applyInboxItem(s: AppState, item: InboxItem): AppState {
   const [type, id] = d.source.split(":");
   const notes = d.notes;
   const next = type === "card"
-    ? saveCardPurchase(s, { description: d.description, amount: d.amount, date: d.date, installments: d.installments, cardId: id, categoryId: d.categoryId, notes, tags: [], firstInvoice: null })
+    ? saveCardPurchase(s, { description: d.description, amount: d.amount, date: d.date, installments: d.installments, cardId: id, categoryId: d.categoryId, splits: d.splits, notes, tags: [], firstInvoice: null })
     : saveTransaction(s, { kind: d.kind, description: d.description, amount: d.amount, date: d.date, dueDate: null, status: "paid", accountId: id, toAccountId: null,
-        categoryId: d.categoryId, paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes, tags: [] });
+        categoryId: d.categoryId, splits: d.splits, paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes, tags: [] });
   return tagCreated(s, next, inboxKey(item.id));
 }

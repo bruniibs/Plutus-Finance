@@ -22,13 +22,13 @@ const STATUS: Record<EffectiveStatus, { label: string; tone: "ok" | "warn" | "ba
 };
 
 /** "Mercado + Besteira + Higiene" (da maior parte para a menor). */
-export function splitNames(state: AppState, t: Transaction): string {
+export function splitNames(state: AppState, t: Pick<Transaction, "splits">): string {
   return [...(t.splits ?? [])].sort((a, b) => b.amount - a.amount)
     .map((p) => state.categories.find((c) => c.id === p.categoryId)?.name ?? "Sem categoria").join(" + ");
 }
 
 /** Dica com o valor de cada parte: "Mercado R$ 195,00 · Besteira R$ 30,00". */
-export function splitTitle(state: AppState, t: Transaction): string {
+export function splitTitle(state: AppState, t: Pick<Transaction, "splits">): string {
   return [...(t.splits ?? [])].sort((a, b) => b.amount - a.amount)
     .map((p) => `${state.categories.find((c) => c.id === p.categoryId)?.name ?? "Sem categoria"} ${formatBRL(p.amount)}`).join(" · ");
 }

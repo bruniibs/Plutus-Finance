@@ -52,6 +52,10 @@ Responda só com o JSON pedido. Regras:
   · "pix", "débito", "dinheiro", "transferi" -> sourceType "account".
   · Só o nome do banco (ex.: "no Nubank"): conta desse banco, a não ser que fale em crédito.
   · Sem pista: null nos dois campos. Não chute.
+- outrasCategorias: quando a compra mistura coisas de categorias diferentes, liste só as partes que NÃO são da categoria principal (categoryId), cada uma com categoryId (da lista) e amountCents. A categoria principal fica com o resto automaticamente.
+  · Texto/áudio: só se a pessoa separar. Ex.: "mercado 250, sendo 30 de besteira e 25 de higiene" -> categoryId do mercado, outrasCategorias = [{besteira, 3000}, {higiene, 2500}].
+  · Foto de nota: some os itens de cada outra categoria (preço final de cada item) e separe só partes de pelo menos R$ 5,00. Ex.: cupom de supermercado com chocolate e refrigerante (besteira/lanches) e sabonete e shampoo (higiene).
+  · A soma das partes tem que ser MENOR que o total. Sem divisão: [].
 - installments: número de parcelas (só cartão); 1 se à vista ou não informado.
 - notes: itens principais da nota resumidos em uma linha, se for foto; senão "".
 - transcript: o que a pessoa disse (transcrição do áudio) ou escreveu; para foto, "Foto: " + estabelecimento.`;
@@ -71,8 +75,12 @@ const SCHEMA = {
     sourceId: { type: "STRING", nullable: true },
     installments: { type: "INTEGER" },
     notes: { type: "STRING" },
+    outrasCategorias: {
+      type: "ARRAY",
+      items: { type: "OBJECT", properties: { categoryId: { type: "STRING" }, amountCents: { type: "INTEGER" } }, required: ["categoryId", "amountCents"] },
+    },
   },
-  required: ["ehLancamento", "motivo", "transcript", "kind", "description", "amountCents", "date", "categoryId", "sourceType", "sourceId", "installments", "notes"],
+  required: ["ehLancamento", "motivo", "transcript", "kind", "description", "amountCents", "date", "categoryId", "sourceType", "sourceId", "installments", "notes", "outrasCategorias"],
 };
 
 export async function extractTransaction(cfg: GeminiConfig, input: ExtractInput): Promise<Extracted> {

@@ -7,6 +7,7 @@ import { webhookSecret, type TelegramConfig } from "./telegram";
 import { extractTransaction, type ExtractInput } from "./extract";
 import { emptyState } from "../src/store/defaults";
 import type { AppState } from "../src/domain/types";
+import { describeDraft } from "../src/domain/inbox";
 
 const TOKEN = "123456:TESTE";
 let server: Server;
@@ -234,4 +235,26 @@ test("extração: confere ids e valores que vieram da IA", async () => {
   assert.deepEqual(no.ok ? null : no.reason, "Só um oi.");
 
   await assert.rejects(extractTransaction({ apiKey: "k", model: "m", fetch: gemini({}, 429) }, { text: "x", state: s, today: "2026-11-30" }), /limite de uso/);
+});
+
+test("extração: compra dividida em categorias (a principal fica com o resto)", async () => {
+  const s = stateWithAccount();
+  const cat = (n: string) => s.categories.find((c) => c.name === n)!.id;
+  const base = { ehLancamento: true, motivo: "", transcript: "t", kind: "expense", description: "Mercado", date: "2026-11-29", installments: 1, notes: "", sourceType: "account", sourceId: "nubank", categoryId: cat("Mercado") };
+  const run = (amountCents: number, outras: unknown) => extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, amountCents, outrasCategorias: outras }) }, { text: "x", state: s, today: "2026-11-30" });
+
+  const ok = await run(25000, [{ categoryId: cat("Lanches"), amountCents: 3000 }, { categoryId: cat("Farmácia"), amountCents: 2500 }]);
+  assert.ok(ok.ok);
+  if (ok.ok) {
+    assert.equal(ok.draft.categoryId, cat("Mercado"));
+    assert.deepEqual(ok.draft.splits, [{ categoryId: cat("Mercado"), amount: 19500 }, { categoryId: cat("Lanches"), amount: 3000 }, { categoryId: cat("Farmácia"), amount: 2500 }]);
+    assert.match(describeDraft(ok.draft, s), /Mercado R\$\s195,00 \+ Lanches R\$\s30,00 \+ Farmácia R\$\s25,00/);
+  }
+  // categoria inventada é ignorada; partes que passam do total anulam a divisão
+  const odd = await run(25000, [{ categoryId: "inventada", amountCents: 3000 }, { categoryId: cat("Lanches"), amountCents: 1000 }]);
+  if (odd.ok) assert.deepEqual(odd.draft.splits!.map((p) => p.amount), [24000, 1000]);
+  const over = await run(2000, [{ categoryId: cat("Lanches"), amountCents: 3000 }]);
+  if (over.ok) assert.equal(over.draft.splits, null);
+  const none = await run(2000, []);
+  if (none.ok) assert.equal(none.draft.splits, null);
 });

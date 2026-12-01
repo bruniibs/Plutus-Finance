@@ -117,6 +117,7 @@ export function occurrenceTx(state: AppState, r: Recurrence, date: ISODate, id: 
     cardId: card?.id ?? null,
     invoice: card ? invoiceForPurchase(card, date) : null,
     categoryId: r.categoryId,
+    splits: r.splits && r.splits.length > 1 ? r.splits.map((p) => ({ ...p })) : null,
     paymentMethod: card ? "Crédito" : r.paymentMethod,
     notes: r.notes,
     tags: r.tags,

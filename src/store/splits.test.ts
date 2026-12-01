@@ -108,3 +108,31 @@ test("migrate descarta divisão inválida e mantém a válida", () => {
   broken.transactions[0].splits[0].amount = 1;
   assert.equal(migrate(broken).transactions[0].splits, null);
 });
+
+test("recorrência dividida: cada cobrança sai dividida e o previsto do orçamento respeita as partes", () => {
+  let { s, food, market, snack, health, pharmacy } = base();
+  s = A.saveRecurrence(s, {
+    name: "Feira do mês", kind: "expense", amount: 40000, frequency: "monthly", custom: null, startDate: "2026-11-20", endDate: null,
+    categoryId: market.id, splits: [{ categoryId: market.id, amount: 35000 }, { categoryId: pharmacy.id, amount: 5000 }],
+    accountId: "a1", cardId: null, isSubscription: false, active: true, paymentMethod: "Pix", notes: "", tags: [],
+  }, TODAY);
+  const occ = s.transactions.find((t) => t.recurrence)!;
+  assert.deepEqual(occ.splits, [{ categoryId: market.id, amount: 35000 }, { categoryId: pharmacy.id, amount: 5000 }]);
+  // dezembro ainda é virtual: entra no previsto dividido
+  const spend = new Map(budgetRows(A.setBudget(A.setBudget(s, "2026-12", food.id, 100000), "2026-12", health.id, 10000), "2026-12", TODAY).map((r) => [r.category.id, r.pending]));
+  assert.equal(spend.get(food.id), 35000);
+  assert.equal(spend.get(health.id), 5000);
+  // excluir categoria também move a parte da recorrência
+  s = A.deleteCategory(s, pharmacy.id, snack.id);
+  assert.deepEqual(s.recurrences[0].splits, [{ categoryId: market.id, amount: 35000 }, { categoryId: snack.id, amount: 5000 }]);
+  // soma errada é recusada
+  assert.throws(() => A.saveRecurrence(s, { ...s.recurrences[0], splits: [{ categoryId: market.id, amount: 1 }, { categoryId: snack.id, amount: 1 }] }, TODAY), /soma/);
+});
+
+test("caixa de entrada: confirmar rascunho dividido cria o lançamento dividido", () => {
+  const { s, market, snack } = base();
+  const splits = [{ categoryId: market.id, amount: 22000 }, { categoryId: snack.id, amount: 3000 }];
+  const n = A.applyInboxItem(s, { id: "i1", origin: "texto", text: "", createdAt: "",
+    draft: { kind: "expense", description: "Mercado", amount: 25000, date: "2026-11-10", categoryId: market.id, source: "acc:a1", installments: 1, notes: "", splits } });
+  assert.deepEqual(n.transactions[0].splits, splits);
+});
