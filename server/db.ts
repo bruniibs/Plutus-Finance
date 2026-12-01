@@ -79,6 +79,15 @@ const MIGRATIONS: string[][] = [
        expires_at TEXT NOT NULL
      )`,
   ],
+  // v4: ações do bot esperando o "Confirmar" (ex.: atualizar o valor dos investimentos)
+  [
+    `CREATE TABLE IF NOT EXISTS pending_actions (
+       id TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       payload TEXT NOT NULL,
+       created_at TEXT NOT NULL
+     )`,
+  ],
 ];
 
 /** Aceita caminho de arquivo ("data/plutus.db"), ":memory:" ou URL do Turso ("libsql://…"). */

@@ -1,6 +1,7 @@
 // Lê uma mensagem (texto, foto de nota/comprovante ou áudio) e devolve um rascunho de lançamento.
 // Usa a API do Gemini, que entende imagem e áudio direto — sem OCR ou transcrição separados.
-import type { AppState, ISODate } from "../src/domain/types";
+import type { AppState, Cents, ISODate } from "../src/domain/types";
+import { investmentStatus } from "../src/domain/investments";
 import { sanitizeDraft, type InboxDraft } from "../src/domain/inbox";
 
 export interface GeminiConfig {
@@ -23,15 +24,19 @@ export interface ExtractInput {
   today: ISODate;
 }
 
+/** "Hoje o investimento X vale Y" — vem de mensagens como "CDB vale 2.150" ou do print da corretora. */
+export interface InvestmentUpdate { investmentId: string; value: Cents }
+
 export type Extracted =
   | { ok: true; draft: InboxDraft; transcript: string }
-  | { ok: false; reason: string; transcript: string };
+  | { ok: false; reason: string; transcript: string }
+  | { ok: "investimentos"; updates: InvestmentUpdate[]; transcript: string };
 
 export class ExtractError extends Error {}
 
 /** Resumo dos cadastros da pessoa: é com estes ids que a IA preenche conta, cartão e categoria. */
-export function contextOf(s: AppState | null) {
-  if (!s) return { contas: [], cartoes: [], categoriasDespesa: [], categoriasReceita: [] };
+export function contextOf(s: AppState | null, today: ISODate = new Date().toISOString().slice(0, 10)) {
+  if (!s) return { contas: [], cartoes: [], categoriasDespesa: [], categoriasReceita: [], investimentos: [] };
   const catName = (id: string) => {
     const c = s.categories.find((x) => x.id === id)!;
     const parent = c.parentId ? s.categories.find((x) => x.id === c.parentId) : undefined;
@@ -43,12 +48,19 @@ export function contextOf(s: AppState | null) {
     cartoes: s.cards.filter((c) => !c.archived).map((c) => ({ id: c.id, nome: c.nickname || c.name, banco: c.institution })),
     categoriasDespesa: cats("expense"),
     categoriasReceita: cats("income"),
+    investimentos: (s.investments ?? []).filter((i) => !i.archived).map((i) => ({
+      id: i.id, nome: i.name, tipo: i.kind, onde: i.institution, valorAtualCents: investmentStatus(i, today).value,
+    })),
   };
 }
 
 const INSTRUCTIONS = `Você registra lançamentos financeiros de uma pessoa no Brasil a partir do que ela manda (texto, foto de nota fiscal/cupom/comprovante ou áudio em português).
 Responda só com o JSON pedido. Regras:
 - ehLancamento=false se a mensagem não descreve um gasto ou recebimento (ex.: "oi", pergunta, foto sem valor). Explique em "motivo", curto, em português.
+- atualizacoesInvestimento: se a mensagem informa quanto um ou mais investimentos da lista VALEM agora (saldo atual, posição, "o CDB tá em 2.150", print do app do banco/corretora com o saldo de cada aplicação), liste cada um com o investmentId (da lista "investimentos") e valueCents (valor atual total daquele investimento). Nesse caso ehLancamento=false e motivo="".
+  · Associe pelo nome, tipo e instituição; se um valor do print não combina com nenhum investimento da lista, deixe-o de fora. Não invente.
+  · Aplicar/investir dinheiro novo ("apliquei 500 no tesouro") NÃO é atualização de valor: aí é ehLancamento=false, atualizacoesInvestimento=[] e motivo explicando que aplicações se registram no app, em Investimentos.
+  · Fora isso: [].
 - amountCents: valor TOTAL pago em centavos, inteiro (R$ 32,90 = 3290). Em nota fiscal use o total final (depois de descontos), não a soma dos itens nem o troco. Se não der para ler, null.
 - date: data da compra (AAAA-MM-DD). Na nota, use a data de emissão. Se a pessoa disser "ontem", "sexta" etc., calcule a partir de HOJE. Sem informação: HOJE.
 - kind: "income" para dinheiro recebido (salário, pix recebido, venda, reembolso); senão "expense".
@@ -82,18 +94,22 @@ const SCHEMA = {
     sourceId: { type: "STRING", nullable: true },
     installments: { type: "INTEGER" },
     notes: { type: "STRING" },
+    atualizacoesInvestimento: {
+      type: "ARRAY",
+      items: { type: "OBJECT", properties: { investmentId: { type: "STRING" }, valueCents: { type: "INTEGER" } }, required: ["investmentId", "valueCents"] },
+    },
     outrasCategorias: {
       type: "ARRAY",
       items: { type: "OBJECT", properties: { categoryId: { type: "STRING" }, amountCents: { type: "INTEGER" } }, required: ["categoryId", "amountCents"] },
     },
   },
-  required: ["ehLancamento", "motivo", "transcript", "kind", "description", "amountCents", "date", "categoryId", "sourceType", "sourceId", "installments", "notes", "outrasCategorias"],
+  required: ["ehLancamento", "motivo", "transcript", "kind", "description", "amountCents", "date", "categoryId", "sourceType", "sourceId", "installments", "notes", "outrasCategorias", "atualizacoesInvestimento"],
 };
 
 export async function extractTransaction(cfg: GeminiConfig, input: ExtractInput): Promise<Extracted> {
   const doFetch = cfg.fetch ?? fetch;
   const parts: unknown[] = [{
-    text: `HOJE: ${input.today}\nCADASTROS: ${JSON.stringify(contextOf(input.state))}\n\nMENSAGEM DA PESSOA: ${input.text?.trim() || "(sem texto, veja o anexo)"}`,
+    text: `HOJE: ${input.today}\nCADASTROS: ${JSON.stringify(contextOf(input.state, input.today))}\n\nMENSAGEM DA PESSOA: ${input.text?.trim() || "(sem texto, veja o anexo)"}`,
   }];
   if (input.file) parts.push({ inline_data: { mime_type: input.file.mime, data: input.file.data.toString("base64") } });
 
@@ -150,6 +166,20 @@ export async function extractTransaction(cfg: GeminiConfig, input: ExtractInput)
     throw new ExtractError("A IA devolveu uma resposta que não entendi. Tente mandar de novo.");
   }
   const transcript = String(raw?.transcript ?? input.text ?? "").slice(0, 500);
+  const updates = sanitizeInvestmentUpdates(raw?.atualizacoesInvestimento, input.state);
+  if (updates.length) return { ok: "investimentos", updates, transcript };
   if (!raw?.ehLancamento) return { ok: false, reason: String(raw?.motivo || "Não encontrei um gasto ou recebimento nessa mensagem.").slice(0, 300), transcript };
   return { ok: true, draft: sanitizeDraft(raw, input.state, input.today), transcript };
+}
+
+/** Confere as atualizações de investimento contra os cadastros reais (ids existentes, valores plausíveis). */
+export function sanitizeInvestmentUpdates(raw: unknown, s: AppState | null): InvestmentUpdate[] {
+  if (!Array.isArray(raw) || !s) return [];
+  const byId = new Map<string, InvestmentUpdate>();
+  for (const u of raw) {
+    const inv = (s.investments ?? []).find((i) => i.id === u?.investmentId && !i.archived);
+    if (!inv || !Number.isInteger(u?.valueCents) || u.valueCents < 0 || u.valueCents > 100_000_000_00) continue;
+    byId.set(inv.id, { investmentId: inv.id, value: u.valueCents });
+  }
+  return [...byId.values()].slice(0, 20);
 }

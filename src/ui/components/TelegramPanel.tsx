@@ -66,6 +66,7 @@ export function TelegramPanel() {
         ) : (
           <>
             <p className="hint">Mande um texto (“32,90 mercado no nubank”), a foto da nota ou um áudio para o bot. A IA preenche o lançamento e ele espera você conferir na Caixa de entrada — nada entra nos saldos sozinho.</p>
+            <p className="hint">Para atualizar investimentos, mande “o CDB tá em 2.150” ou o print do app da corretora: o bot mostra o antes e depois e só grava quando você tocar em <b>Atualizar</b>.</p>
             <p className="hint">As mensagens e fotos são enviadas para a IA do Google (Gemini) para serem lidas.</p>
             <div className="btn-row"><Button variant="primary" icon={<LuLink />} onClick={start}>Vincular Telegram</Button></div>
           </>

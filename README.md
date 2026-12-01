@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.17)
+## O que tem nesta versão (v0.18)
+
+- **Atualizar investimentos pelo bot** (v0.18): mande "o CDB tá em 2.150" ou o print do app da corretora. O bot reconhece quais investimentos são, mostra o valor de antes e o novo e grava só quando você toca em **Atualizar** (botões no próprio Telegram; o pedido expira em 48 h). O app aberto pega a mudança quando você volta para ele.
 
 - **Investimentos** (v0.17): CDB, Tesouro, ações, FIIs, fundos, cripto, previdência. Você registra aplicações, resgates e, de tempos em tempos, quanto vale ("hoje vale X"); o Plutus mostra valor atual, total aplicado, rendimento (R$ e %), gráfico do valor e a divisão da carteira por tipo, e avisa quando o valor está há mais de 45 dias sem atualizar. Aplicar a partir de uma conta tira o dinheiro dela sem contar como despesa; o valor dos investimentos entra no patrimônio. Widget no painel.
 

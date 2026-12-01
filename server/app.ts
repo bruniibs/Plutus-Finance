@@ -255,6 +255,7 @@ export function createApp(opts: AppOptions) {
           { sql: "DELETE FROM telegram_links WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM telegram_codes WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM password_resets WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM pending_actions WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM states WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM users WHERE id = ?", args: [user.id] },
         ]);

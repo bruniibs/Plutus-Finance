@@ -8,6 +8,9 @@ import { extractTransaction, type ExtractInput } from "./extract";
 import { emptyState } from "../src/store/defaults";
 import type { AppState } from "../src/domain/types";
 import { describeDraft } from "../src/domain/inbox";
+import { migrate } from "../src/store/migrate";
+import { saveInvestment } from "../src/store/actions";
+import { investmentStatus } from "../src/domain/investments";
 
 const TOKEN = "123456:TESTE";
 let server: Server;
@@ -222,14 +225,14 @@ test("extração: confere ids e valores que vieram da IA", async () => {
 
   const ok = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, amountCents: 1250, categoryId: food.id, sourceType: "account", sourceId: "nubank" }) }, { text: "x", state: s, today: "2026-11-30" });
   assert.ok(ok.ok);
-  if (ok.ok) {
+  if (ok.ok === true) {
     assert.deepEqual([ok.draft.amount, ok.draft.categoryId, ok.draft.source, ok.draft.description, ok.draft.date], [1250, food.id, "acc:nubank", "Padaria", "2026-11-29"]);
     assert.equal(ok.draft.installments, 1); // parcelas só valem para cartão
   }
 
   const bad = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, amountCents: -5, date: "ontem", categoryId: "inventada", sourceType: "card", sourceId: "nubank" }) }, { text: "x", state: s, today: "2026-11-30" });
   assert.ok(bad.ok);
-  if (bad.ok) assert.deepEqual([bad.draft.amount, bad.draft.date, bad.draft.categoryId, bad.draft.source], [null, "2026-11-30", null, null]);
+  if (bad.ok === true) assert.deepEqual([bad.draft.amount, bad.draft.date, bad.draft.categoryId, bad.draft.source], [null, "2026-11-30", null, null]);
 
   const no = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, ehLancamento: false, motivo: "Só um oi." }) }, { text: "oi", state: s, today: "2026-11-30" });
   assert.deepEqual(no.ok ? null : no.reason, "Só um oi.");
@@ -245,18 +248,18 @@ test("extração: compra dividida em categorias (a principal fica com o resto)",
 
   const ok = await run(25000, [{ categoryId: cat("Lanches"), amountCents: 3000 }, { categoryId: cat("Farmácia"), amountCents: 2500 }]);
   assert.ok(ok.ok);
-  if (ok.ok) {
+  if (ok.ok === true) {
     assert.equal(ok.draft.categoryId, cat("Mercado"));
     assert.deepEqual(ok.draft.splits, [{ categoryId: cat("Mercado"), amount: 19500 }, { categoryId: cat("Lanches"), amount: 3000 }, { categoryId: cat("Farmácia"), amount: 2500 }]);
     assert.match(describeDraft(ok.draft, s), /Mercado R\$\s195,00 \+ Lanches R\$\s30,00 \+ Farmácia R\$\s25,00/);
   }
   // categoria inventada é ignorada; partes que passam do total anulam a divisão
   const odd = await run(25000, [{ categoryId: "inventada", amountCents: 3000 }, { categoryId: cat("Lanches"), amountCents: 1000 }]);
-  if (odd.ok) assert.deepEqual(odd.draft.splits!.map((p) => p.amount), [24000, 1000]);
+  if (odd.ok === true) assert.deepEqual(odd.draft.splits!.map((p) => p.amount), [24000, 1000]);
   const over = await run(2000, [{ categoryId: cat("Lanches"), amountCents: 3000 }]);
-  if (over.ok) assert.equal(over.draft.splits, null);
+  if (over.ok === true) assert.equal(over.draft.splits, null);
   const none = await run(2000, []);
-  if (none.ok) assert.equal(none.draft.splits, null);
+  if (none.ok === true) assert.equal(none.draft.splits, null);
 });
 
 test("extração: Google sobrecarregado (503) tenta de novo e depois usa o modelo reserva", async () => {
@@ -346,4 +349,63 @@ test("esqueci a senha: código chutado é bloqueado depois de algumas tentativas
   const code = /: ([A-Z2-9]{8})/.exec(lastSaid(chat))![1];
   for (let i = 0; i < 5; i++) assert.equal((await anon.call("POST", "/api/auth/reset", { email, code: "AAAAAAA" + i, next: "senha-nova-123" })).status, 400);
   assert.equal((await anon.call("POST", "/api/auth/reset", { email, code, next: "senha-nova-123" })).status, 429);
+});
+
+/* ---------- atualizar investimentos pelo bot ---------- */
+
+const callback = (chat: number, data: string, messageId = 1) =>
+  ({ update_id: ++updateId, callback_query: { id: `q${updateId}`, from: { id: chat }, data, message: { message_id: messageId, chat: { id: chat, type: "private" } } } });
+const lastEdit = () => sent.filter((x) => x.method === "editMessageText").at(-1)?.body.text as string;
+
+test("investimento pelo bot: pergunta com botões e só grava ao confirmar", async () => {
+  const chat = 601;
+  const c = await linkedUser(chat);
+  const cur = await c.call("GET", "/api/state");
+  const s = saveInvestment(migrate(cur.body.state), { name: "CDB Inter", kind: "renda_fixa", institution: "Inter", maturity: null, notes: "", startAmount: 100000, startDate: "2026-01-05" }, "2026-01-05");
+  const put = await c.call("PUT", "/api/state", { version: cur.body.version, state: s });
+  const v0 = put.body.version;
+  const invId = s.investments[0].id;
+
+  nextExtract = { ok: "investimentos", transcript: "o cdb tá em 1050", updates: [{ investmentId: invId, value: 105000 }] };
+  await webhook(message(chat, { text: "o cdb tá em 1050" }));
+  const ask = sent.filter((x) => x.method === "sendMessage" && x.body.chat_id === String(chat)).at(-1)!;
+  assert.match(ask.body.text, /CDB Inter: R\$\s1\.000,00 → R\$\s1\.050,00 \(\+R\$\s50,00\)/);
+  const [ok] = ask.body.reply_markup.inline_keyboard[0].map((b: any) => b.callback_data);
+  assert.equal((await c.call("GET", "/api/state")).body.version, v0); // nada mudou ainda
+
+  // outro chat (não vinculado a esta conta) não confirma
+  await webhook(callback(999, ok));
+  assert.equal((await c.call("GET", "/api/state")).body.version, v0);
+
+  await webhook(callback(chat, ok, 7));
+  const after = await c.call("GET", "/api/state");
+  assert.equal(after.body.version, v0 + 1);
+  const inv = after.body.state.investments[0];
+  assert.equal(investmentStatus(inv, "2099-01-01").value, 105000);
+  assert.equal(inv.entries.at(-1).note, "pelo Telegram");
+  assert.match(lastEdit(), /Valor atualizado: CDB Inter/);
+
+  // tocar de novo no mesmo botão: já resolvido
+  await webhook(callback(chat, ok, 7));
+  assert.match(lastEdit(), /já foi resolvido/);
+  assert.equal((await c.call("GET", "/api/state")).body.version, v0 + 1);
+
+  // cancelar não grava nada
+  nextExtract = { ok: "investimentos", transcript: "x", updates: [{ investmentId: invId, value: 999900 }] };
+  await webhook(message(chat, { text: "cdb 9999" }));
+  const ask2 = sent.filter((x) => x.method === "sendMessage" && x.body.chat_id === String(chat)).at(-1)!;
+  await webhook(callback(chat, ask2.body.reply_markup.inline_keyboard[0][1].callback_data));
+  assert.match(lastEdit(), /Cancelado/);
+  assert.equal((await c.call("GET", "/api/state")).body.version, v0 + 1);
+});
+
+test("extração: atualização de investimento só com ids que existem", async () => {
+  const s = saveInvestment(stateWithAccount(), { name: "Tesouro", kind: "tesouro", institution: "", maturity: null, notes: "", startAmount: 50000, startDate: "2026-11-01" }, "2026-11-30");
+  const id = s.investments[0].id;
+  const base = { ehLancamento: false, motivo: "", transcript: "print", kind: "expense", description: "", amountCents: null, date: "2026-11-30", categoryId: null, sourceType: null, sourceId: null, installments: 1, notes: "", outrasCategorias: [] };
+  const r = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, atualizacoesInvestimento: [{ investmentId: id, valueCents: 51234 }, { investmentId: "inventado", valueCents: 1 }, { investmentId: id, valueCents: -3 }] }) }, { text: "", state: s, today: "2026-11-30" });
+  assert.equal(r.ok, "investimentos");
+  if (r.ok === "investimentos") assert.deepEqual(r.updates, [{ investmentId: id, value: 51234 }]);
+  const none = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, motivo: "Aplicações se registram no app.", atualizacoesInvestimento: [{ investmentId: "inventado", valueCents: 1 }] }) }, { text: "apliquei 500", state: s, today: "2026-11-30" });
+  assert.equal(none.ok, false);
 });

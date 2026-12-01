@@ -7,7 +7,11 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { DB } from "./db";
 import type { AppState } from "../src/domain/types";
 import { describeDraft, type InboxItem } from "../src/domain/inbox";
-import { ExtractError, extractTransaction, type Extracted, type GeminiConfig } from "./extract";
+import { investmentStatus } from "../src/domain/investments";
+import { formatBRL } from "../src/domain/money";
+import { migrate } from "../src/store/migrate";
+import { addInvestmentEntry } from "../src/store/actions";
+import { ExtractError, extractTransaction, type Extracted, type GeminiConfig, type InvestmentUpdate } from "./extract";
 import { Throttle } from "./auth";
 
 export interface TelegramConfig {
@@ -128,6 +132,74 @@ async function loadState(db: DB, userId: string): Promise<AppState | null> {
   try { return row?.data ? JSON.parse(row.data) : null; } catch { return null; }
 }
 
+/* ---------- atualizar investimentos (com confirmação) ---------- */
+
+const PENDING_HOURS = 48;
+
+/**
+ * Grava "hoje vale X" nos investimentos direto no estado salvo da pessoa. A gravação é condicional
+ * à versão (como o PUT do app): se o app salvou no meio, relê e tenta de novo. O app aberto busca
+ * a versão nova quando volta a ficar visível.
+ */
+export async function applyInvestmentUpdates(db: DB, userId: string, updates: InvestmentUpdate[], today: string) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await db.get<{ data: string | null; version: number }>("SELECT data, version FROM states WHERE user_id = ?", [userId]);
+    if (!row?.data) return { applied: [] as string[], skipped: updates.length };
+    let s: AppState = migrate(JSON.parse(row.data));
+    const applied: string[] = [];
+    for (const u of updates) {
+      const inv = s.investments.find((i) => i.id === u.investmentId);
+      if (!inv) continue;
+      s = addInvestmentEntry(s, inv.id, { kind: "value", amount: u.value, date: today, note: "pelo Telegram", accountId: null });
+      applied.push(inv.name);
+    }
+    if (!applied.length) return { applied, skipped: updates.length };
+    const { changes } = await db.run("UPDATE states SET data = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND version = ?",
+      [JSON.stringify(s), new Date().toISOString(), userId, row.version]);
+    if (changes) return { applied, skipped: updates.length - applied.length };
+  }
+  throw new Error("Não consegui gravar agora (o app estava salvando ao mesmo tempo). Tente de novo.");
+}
+
+/** "• CDB: R$ 1.572,62 → R$ 2.150,00 (+R$ 577,38)" para cada investimento. */
+export function describeInvestmentUpdates(updates: InvestmentUpdate[], s: AppState | null, today: string): string {
+  return updates.map((u) => {
+    const inv = s?.investments?.find((i) => i.id === u.investmentId);
+    if (!inv) return `• (investimento removido): ${formatBRL(u.value)}`;
+    const cur = investmentStatus(inv, today).value;
+    const d = u.value - cur;
+    return `• ${inv.name}: ${formatBRL(cur)} → ${formatBRL(u.value)}${d ? ` (${d > 0 ? "+" : "−"}${formatBRL(Math.abs(d))})` : " (sem mudança)"}`;
+  }).join("\n");
+}
+
+async function handleCallback(db: DB, cfg: TelegramConfig, cq: any, now: Date) {
+  const tg = telegramApi(cfg);
+  const chatId = String(cq.message?.chat?.id ?? cq.from?.id ?? "");
+  const answer = (text: string) => tg.call("answerCallbackQuery", { callback_query_id: cq.id, text }).catch(() => {});
+  const edit = (text: string) => cq.message
+    ? tg.call("editMessageText", { chat_id: chatId, message_id: cq.message.message_id, text, link_preview_options: { is_disabled: true } }).catch(() => {})
+    : Promise.resolve();
+  const m = /^inv:([\w-]{1,64}):(ok|no)$/.exec(String(cq.data ?? ""));
+  if (!m) return void answer("Botão desconhecido.");
+  const link = await db.get<{ user_id: string }>("SELECT user_id FROM telegram_links WHERE chat_id = ?", [chatId]);
+  const row = link ? await db.get<{ payload: string; created_at: string }>("SELECT payload, created_at FROM pending_actions WHERE id = ? AND user_id = ?", [m[1], link.user_id]) : undefined;
+  if (!link || !row) { await answer("Esse pedido não vale mais."); return void edit("⌛ Esse pedido já foi resolvido ou expirou."); }
+  await db.run("DELETE FROM pending_actions WHERE id = ?", [m[1]]);
+  if (m[2] === "no") { await answer("Cancelado."); return void edit("✖️ Cancelado — nenhum investimento foi alterado."); }
+  if (now.getTime() - Date.parse(row.created_at) > PENDING_HOURS * 3600_000) { await answer("Expirou."); return void edit("⌛ Esse pedido expirou. Mande os valores de novo."); }
+  const today = todayIn(cfg.timeZone ?? "America/Sao_Paulo", now);
+  try {
+    const { applied, skipped } = await applyInvestmentUpdates(db, link.user_id, JSON.parse(row.payload), today);
+    if (!applied.length) { await answer("Nada para atualizar."); return void edit("Nenhum desses investimentos existe mais no Plutus."); }
+    await answer("Atualizado!");
+    await edit(`✅ Valor atualizado: ${applied.join(", ")}.${skipped ? `\n(${skipped} não existia mais e ficou de fora.)` : ""}\n\nO rendimento já aparece no Plutus.`);
+  } catch (e) {
+    console.error(e);
+    await answer("Não deu certo.");
+    await edit(`⚠️ ${e instanceof Error ? e.message : "Não consegui atualizar agora."}`);
+  }
+}
+
 /* ---------- mensagens ---------- */
 
 const HELP = [
@@ -136,6 +208,7 @@ const HELP = [
   "• Texto: \"32,90 mercado no nubank\" ou \"recebi 500 de freela no pix do inter\"",
   "• Foto da nota fiscal, cupom ou comprovante",
   "• Áudio falando o que comprou",
+  "• Valor de investimento: \"o CDB tá em 2.150\" ou o print da corretora (eu confirmo antes de atualizar)",
   "",
   "Tudo cai na Caixa de entrada do app; só entra nos saldos quando você confirmar.",
   "/desfazer apaga o último item · /desvincular desliga este chat da sua conta",
@@ -161,12 +234,19 @@ function mediaOf(msg: any): Media | null {
 
 export async function handleUpdate(db: DB, cfg: TelegramConfig, update: any, now = new Date()): Promise<void> {
   const msg = update?.message;
-  if (!Number.isInteger(update?.update_id) || !msg?.chat || msg.chat.type !== "private") return;
+  const cq = update?.callback_query;
+  if (!Number.isInteger(update?.update_id)) return;
+  if (!cq && (!msg?.chat || msg.chat.type !== "private")) return;
+  if (cq && cq.message?.chat?.type && cq.message.chat.type !== "private") return;
 
   // processa cada atualização uma vez só (o Telegram reenvia se a resposta demorar)
   const fresh = await db.run("INSERT INTO telegram_updates (update_id, received_at) VALUES (?, ?) ON CONFLICT(update_id) DO NOTHING", [update.update_id, now.toISOString()]);
   if (!fresh.changes) return;
-  if (update.update_id % 50 === 0) await db.run("DELETE FROM telegram_updates WHERE received_at < ?", [new Date(now.getTime() - 3 * 86400_000).toISOString()]);
+  if (update.update_id % 50 === 0) {
+    await db.run("DELETE FROM telegram_updates WHERE received_at < ?", [new Date(now.getTime() - 3 * 86400_000).toISOString()]);
+    await db.run("DELETE FROM pending_actions WHERE created_at < ?", [new Date(now.getTime() - PENDING_HOURS * 3600_000).toISOString()]);
+  }
+  if (cq) return handleCallback(db, cfg, cq, now);
 
   const tg = telegramApi(cfg);
   const chatId = String(msg.chat.id);
@@ -218,6 +298,17 @@ export async function handleUpdate(db: DB, cfg: TelegramConfig, update: any, now
     if (!(e instanceof ExtractError)) console.error(e);
     return void tg.say(chatId, e instanceof ExtractError ? e.message : "Não consegui processar isso agora. Tente de novo em instantes.");
   }
+  if (result.ok === "investimentos") {
+    const id = randomUUID();
+    await db.run("INSERT INTO pending_actions (id, user_id, payload, created_at) VALUES (?, ?, ?, ?)", [id, userId, JSON.stringify(result.updates), now.toISOString()]);
+    await tg.call("sendMessage", {
+      chat_id: chatId,
+      text: `📈 Atualizar o valor ${result.updates.length > 1 ? "destes investimentos" : "deste investimento"}?\n\n${describeInvestmentUpdates(result.updates, state, today)}`,
+      reply_markup: { inline_keyboard: [[{ text: "✅ Atualizar", callback_data: `inv:${id}:ok` }, { text: "✖️ Cancelar", callback_data: `inv:${id}:no` }]] },
+      link_preview_options: { is_disabled: true },
+    }).catch((e) => console.error(e));
+    return;
+  }
   if (!result.ok) return void tg.say(chatId, `🤔 ${result.reason}`);
 
   const item: InboxItem = { id: randomUUID(), draft: result.draft, origin: media?.origin ?? "texto", text: result.transcript || text, createdAt: now.toISOString() };
@@ -243,7 +334,7 @@ export async function setupWebhook(cfg: TelegramConfig, publicUrl: string) {
   await tg.call("setWebhook", {
     url: publicUrl.replace(/\/+$/, "") + "/api/telegram/webhook",
     secret_token: webhookSecret(cfg.token),
-    allowed_updates: ["message"],
+    allowed_updates: ["message", "callback_query"],
   });
   return me.username;
 }
@@ -258,7 +349,7 @@ export async function startPolling(db: DB, cfg: TelegramConfig, signal: AbortSig
   (async () => {
     while (!signal.aborted) {
       try {
-        const updates = await tg.call<any[]>("getUpdates", { offset, timeout: 25, allowed_updates: ["message"] }, 35_000);
+        const updates = await tg.call<any[]>("getUpdates", { offset, timeout: 25, allowed_updates: ["message", "callback_query"] }, 35_000);
         for (const u of updates) {
           offset = u.update_id + 1;
           await handleUpdate(db, cfg, u).catch((e) => console.error(e));
