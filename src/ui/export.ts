@@ -12,7 +12,8 @@ export function toCSV(state: AppState, txs: Transaction[]): string {
   const esc = (v: string) => (/[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const head = ["Data", "Tipo", "Descrição", "Valor", "Categoria", "Conta", "Conta destino", "Cartão", "Fatura", "Parcela", "Situação", "Vencimento", "Pago em", "Forma de pagamento", "Tags", "Observações"];
   const rows = txs.map((t) => [
-    formatDate(t.date), KIND[t.kind], t.description, centsToInput(t.amount), name(state.categories, t.categoryId),
+    formatDate(t.date), KIND[t.kind], t.description, centsToInput(t.amount),
+    t.splits && t.splits.length > 1 ? t.splits.map((p) => `${name(state.categories, p.categoryId) || "Sem categoria"} (${centsToInput(p.amount)})`).join(" + ") : name(state.categories, t.categoryId),
     name(state.accounts, t.accountId), name(state.accounts, t.toAccountId), name(state.cards, t.cardId), t.invoice ?? "",
     t.installment ? `${t.installment.number}/${t.installment.total}` : "", t.status === "paid" ? "Pago" : "Pendente",
     formatDate(t.dueDate), formatDate(t.paidAt), t.paymentMethod, t.tags.join(", "), t.notes,

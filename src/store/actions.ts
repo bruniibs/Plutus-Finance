@@ -14,6 +14,7 @@ import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase 
 import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
 import { uid } from "./defaults";
 import { inboxKey, type InboxItem } from "../domain/inbox";
+import { isSplit, normalizeSplits, scaleSplits, txCategoryIds, type Split } from "../domain/splits";
 
 export class ValidationError extends Error {}
 function fail(msg: string): never {
@@ -28,6 +29,18 @@ function assertAmount(v: Cents) {
 }
 
 const accountExists = (s: AppState, id: string | null) => !!id && s.accounts.some((a) => a.id === id);
+
+/** Divisão em categorias validada (null = sem divisão; aí vale a categoria escolhida). */
+function checkSplits(s: AppState, splits: Split[] | null | undefined, total: Cents, kind: "income" | "expense", categoryId: string | null) {
+  let n: ReturnType<typeof normalizeSplits>;
+  try { n = normalizeSplits(splits, total); } catch (e) { fail((e as Error).message); }
+  if (!n) return { splits: null, categoryId };
+  for (const p of n.splits ?? []) {
+    const c = p.categoryId ? s.categories.find((x) => x.id === p.categoryId) : null;
+    if (p.categoryId && (!c || c.kind !== kind)) fail("Uma das categorias da divisão não existe mais.");
+  }
+  return n;
+}
 const cardOf = (s: AppState, id: string) => s.cards.find((c) => c.id === id) ?? fail("Cartão não encontrado.");
 
 // ---------------------------------------------------------------- lançamentos em conta
@@ -42,6 +55,8 @@ export interface TxInput {
   accountId: string | null;
   toAccountId: string | null;
   categoryId: string | null;
+  /** Dividir em categorias: partes que somam `amount` (vazio/null = não dividir). */
+  splits?: Split[] | null;
   paymentMethod: string;
   notes: string;
   tags: string[];
@@ -58,6 +73,7 @@ export function saveTransaction(s: AppState, input: TxInput, editingId?: string)
   const description = input.description.trim() || (input.kind === "transfer" ? "Transferência" : input.kind === "income" ? "Receita" : "Despesa");
   const prev = editingId ? s.transactions.find((t) => t.id === editingId) : undefined;
   if (editingId && !prev) fail("Lançamento não encontrado.");
+  const cat = input.kind === "transfer" ? { splits: null, categoryId: null } : checkSplits(s, input.splits, input.amount, input.kind, input.categoryId);
   const tx: Transaction = {
     id: prev?.id ?? uid(),
     kind: input.kind,
@@ -71,7 +87,8 @@ export function saveTransaction(s: AppState, input: TxInput, editingId?: string)
     toAccountId: input.kind === "transfer" ? input.toAccountId : null,
     cardId: null,
     invoice: null,
-    categoryId: input.kind === "transfer" ? null : input.categoryId,
+    categoryId: cat.categoryId,
+    splits: cat.splits,
     paymentMethod: input.paymentMethod,
     notes: input.notes,
     tags: input.tags,
@@ -100,6 +117,8 @@ export interface CardPurchaseInput {
   installments: number;
   cardId: string;
   categoryId: string | null;
+  /** Dividir em categorias: partes que somam o valor TOTAL (cada parcela é dividida na mesma proporção). */
+  splits?: Split[] | null;
   notes: string;
   tags: string[];
   firstInvoice: MonthKey | null; // null = calculado pela data e fechamento
@@ -123,6 +142,7 @@ export function saveCardPurchase(s: AppState, input: CardPurchaseInput, editingG
     plan = plan.map((p, i) => ({ ...p, invoice: addMonthsToKey(shift, i) }));
   }
   const description = input.description.trim() || "Compra no cartão";
+  const cat = checkSplits(s, input.splits, input.amount, "expense", input.categoryId);
   const createdAt = old[0]?.createdAt ?? now();
   const items: Transaction[] = plan.map((p) => ({
     id: uid(),
@@ -137,7 +157,8 @@ export function saveCardPurchase(s: AppState, input: CardPurchaseInput, editingG
     toAccountId: null,
     cardId: card.id,
     invoice: p.invoice,
-    categoryId: input.categoryId,
+    categoryId: cat.categoryId,
+    splits: cat.splits ? scaleSplits(cat.splits, p.amount) : null,
     paymentMethod: "Crédito",
     notes: input.notes,
     tags: input.tags,
@@ -159,6 +180,21 @@ export function saveCardPurchase(s: AppState, input: CardPurchaseInput, editingG
 /** Todas as parcelas da mesma compra (ou o próprio item, se for à vista). */
 export function purchaseItems(s: AppState, t: Transaction): Transaction[] {
   return t.installment ? s.transactions.filter((x) => x.installment?.groupId === t.installment!.groupId) : [t];
+}
+
+/** Divisão em categorias da compra inteira (soma das parcelas), para editar ou duplicar. */
+export function purchaseSplits(s: AppState, t: Transaction): Split[] | null {
+  if (!isSplit(t)) return null;
+  const by = new Map<string, Split>();
+  for (const x of purchaseItems(s, t)) {
+    for (const p of x.splits ?? [{ categoryId: x.categoryId, amount: x.amount }]) {
+      const k = p.categoryId ?? "";
+      const cur = by.get(k) ?? { categoryId: p.categoryId, amount: 0 };
+      cur.amount += p.amount;
+      by.set(k, cur);
+    }
+  }
+  return [...by.values()];
 }
 
 /** Cancelar compra: remove todas as parcelas. Libera o limite inteiro. */
@@ -189,6 +225,7 @@ export function refundPurchase(s: AppState, txId: string, amount: Cents, date: I
     date,
     invoice: invoiceForPurchase(card, date),
     installment: null,
+    splits: isSplit(t) ? scaleSplits(t.splits!, amount) : null, // estorno devolve na mesma proporção
     refundOf: t.installment?.groupId ?? t.id,
     notes: "",
     createdAt: now(),
@@ -273,7 +310,7 @@ export function duplicateTransaction(s: AppState, id: string): AppState {
     const total = t.installment?.purchaseTotal ?? t.amount;
     return saveCardPurchase(s, {
       description: t.description, amount: total, date: t.date, installments: t.installment?.total ?? 1,
-      cardId: t.cardId, categoryId: t.categoryId, notes: t.notes, tags: t.tags, firstInvoice: null,
+      cardId: t.cardId, categoryId: t.categoryId, splits: purchaseSplits(s, t), notes: t.notes, tags: t.tags, firstInvoice: null,
     });
   }
   if (t.kind === "card_payment" || t.kind === "refund") fail("Pagamentos de fatura e estornos não podem ser duplicados.");
@@ -358,13 +395,21 @@ export function deleteCategory(s: AppState, id: string, reassignTo: string | nul
     ...s,
     categories: s.categories.filter((c) => !ids.has(c.id)),
     budgets: s.budgets.filter((b) => !ids.has(b.categoryId)),
-    transactions: s.transactions.map((t) => (t.categoryId && ids.has(t.categoryId) ? { ...t, categoryId: reassignTo } : t)),
+    transactions: s.transactions.map((t) => {
+      const hit = (c: string | null) => !!c && ids.has(c);
+      if (isSplit(t) && t.splits!.some((p) => hit(p.categoryId))) {
+        const moved = t.splits!.map((p) => (hit(p.categoryId) ? { ...p, categoryId: reassignTo } : p));
+        const n = normalizeSplits(moved, t.amount)!; // junta partes que caíram na mesma categoria
+        return { ...t, splits: n.splits, categoryId: n.categoryId };
+      }
+      return hit(t.categoryId) ? { ...t, categoryId: reassignTo } : t;
+    }),
   };
 }
 
 export const countCategoryUse = (s: AppState, id: string) => {
   const ids = new Set([id, ...s.categories.filter((c) => c.parentId === id).map((c) => c.id)]);
-  return s.transactions.filter((t) => t.categoryId && ids.has(t.categoryId)).length;
+  return s.transactions.filter((t) => txCategoryIds(t).some((c) => c && ids.has(c))).length;
 };
 
 // ---------------------------------------------------------------- recorrências

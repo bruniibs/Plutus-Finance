@@ -3,6 +3,8 @@ import { LuChevronDown, LuChevronUp, LuPencil, LuPlus, LuTrash2 } from "react-ic
 import type { Category, CategoryKind } from "../../domain/types";
 import { monthKey } from "../../domain/dates";
 import { expensesByCategory, reportMonth } from "../../domain/ledger";
+import { categoryParts } from "../../domain/splits";
+import { sum } from "../../domain/money";
 import * as A from "../../store/actions";
 import { useApp } from "../../store/store";
 import { IconDot } from "../icons";
@@ -65,7 +67,10 @@ export function Categories() {
   const cur = monthKey(today);
   const roots = state.categories.filter((c) => c.kind === kind && !c.parentId).sort((a, b) => a.order - b.order);
   const spent = new Map(expensesByCategory(state.transactions, state.categories, cur).map((s) => [s.categoryId, s.value]));
-  const own = (id: string) => state.transactions.filter((t) => t.categoryId === id && reportMonth(t) === cur).reduce((a, t) => a + (t.kind === "refund" ? -t.amount : t.kind === "income" || t.kind === "expense" ? t.amount : 0), 0);
+  const own = (id: string) => state.transactions.filter((t) => reportMonth(t) === cur).reduce((a, t) => {
+    const v = t.kind === "refund" ? -t.amount : t.kind === "income" || t.kind === "expense" ? t.amount : 0;
+    return a + (v ? sum(categoryParts(t, v).filter((p) => p.categoryId === id).map((p) => p.value)) : 0);
+  }, 0);
   const incomeOf = (c: Category) => [c, ...state.categories.filter((x) => x.parentId === c.id)].reduce((a, x) => a + own(x.id), 0);
 
   const Item = ({ c, sub }: { c: Category; sub?: boolean }) => (

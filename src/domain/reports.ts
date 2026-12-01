@@ -5,6 +5,7 @@ import { cardSignedAmount, invoiceForPurchase } from "./invoices";
 import { rootOf } from "./budget";
 import { monthlyEquivalent, virtualOccurrences } from "./recurrence";
 import { formatBRL, sum } from "./money";
+import { categoryParts } from "./splits";
 
 /**
  * RELATÓRIOS
@@ -92,13 +93,15 @@ export function byCategory(state: AppState, p: Period, kind: "expense" | "income
       if (!set.has(reportMonth(t))) continue;
       const v = kind === "expense" ? expenseValue(t) : t.kind === "income" ? t.amount : 0;
       if (!v) continue;
-      const root = rootOf(state.categories, t.categoryId);
-      const rk = root?.id ?? "none";
-      roots.set(rk, (roots.get(rk) ?? 0) + v);
-      if (t.categoryId && root && t.categoryId !== root.id) {
-        const m = subs.get(rk) ?? new Map();
-        m.set(t.categoryId, (m.get(t.categoryId) ?? 0) + v);
-        subs.set(rk, m);
+      for (const { categoryId, value } of categoryParts(t, v)) {
+        const root = rootOf(state.categories, categoryId);
+        const rk = root?.id ?? "none";
+        roots.set(rk, (roots.get(rk) ?? 0) + value);
+        if (categoryId && root && categoryId !== root.id) {
+          const m = subs.get(rk) ?? new Map();
+          m.set(categoryId, (m.get(categoryId) ?? 0) + value);
+          subs.set(rk, m);
+        }
       }
     }
     return { roots, subs };

@@ -1,6 +1,16 @@
 import type { AppState } from "../domain/types";
 import { SCHEMA_VERSION, defaultSettings } from "./defaults";
 
+/** Divisão em categorias inválida (soma errada, valores estranhos) é descartada: vale a categoria principal. */
+function cleanSplits<T extends { amount: number; splits?: unknown }>(t: T): T {
+  const sp = t.splits;
+  if (sp == null) return t;
+  const ok = Array.isArray(sp) && sp.length > 1
+    && sp.every((p) => p && typeof p === "object" && Number.isInteger(p.amount) && p.amount > 0 && (p.categoryId === null || typeof p.categoryId === "string"))
+    && sp.reduce((a: number, p: { amount: number }) => a + p.amount, 0) === t.amount;
+  return ok ? { ...t, splits: sp.map((p: { categoryId: string | null; amount: number }) => ({ categoryId: p.categoryId, amount: p.amount })) } : { ...t, splits: null };
+}
+
 /**
  * Garante que dados antigos, importados ou recebidos pela API tenham todos os campos atuais.
  * Usada no navegador (backup/restauração) e no servidor (validação do que chega).
@@ -18,7 +28,7 @@ export function migrate(raw: unknown): AppState {
     accounts: s.accounts,
     cards: Array.isArray(s.cards) ? s.cards : [],
     categories: s.categories,
-    transactions: s.transactions.map((t) => Object.assign({ paidAt: null, refundOf: null, recurrence: null }, t)),
+    transactions: s.transactions.map((t) => cleanSplits(Object.assign({ paidAt: null, refundOf: null, recurrence: null }, t))),
     budgets: Array.isArray(s.budgets) ? s.budgets : [],
     goals: (Array.isArray(s.goals) ? s.goals : []).map((g) => Object.assign({ entries: [], image: null, archived: false, description: "" }, g)),
     recurrences: (Array.isArray(s.recurrences) ? s.recurrences : []).map((r) => Object.assign({ skipped: [], custom: null, tags: [], notes: "" }, r)),

@@ -7,9 +7,9 @@ import { useStore } from "../../store/store";
 import { SearchSelect, type SelectOption } from "./SearchSelect";
 
 /** Categorias com busca. Subcategorias aparecem recuadas sob a mãe e com o caminho completo na busca. */
-export function CategorySelect({ id, kind, value, onChange, categories, allowNone = true, emptyLabel = "Sem categoria", allowCreate = true }: {
+export function CategorySelect({ id, kind, value, onChange, categories, allowNone = true, emptyLabel = "Sem categoria", allowCreate = true, ariaLabel }: {
   id?: string; kind: CategoryKind; value: string | null; onChange: (v: string | null) => void; categories: Category[];
-  allowNone?: boolean; emptyLabel?: string; allowCreate?: boolean;
+  allowNone?: boolean; emptyLabel?: string; allowCreate?: boolean; ariaLabel?: string;
 }) {
   const { run } = useStore();
   const roots = categories.filter((c) => c.kind === kind && !c.parentId).sort((a, b) => a.order - b.order);
@@ -25,7 +25,7 @@ export function CategorySelect({ id, kind, value, onChange, categories, allowNon
   };
   return (
     <SearchSelect id={id} value={value} options={options} onChange={onChange} emptyLabel={allowNone ? emptyLabel : undefined}
-      searchPlaceholder="Buscar categoria…" placeholder="Escolher categoria" onCreate={allowCreate ? create : undefined} createLabel="Criar categoria" />
+      searchPlaceholder="Buscar categoria…" placeholder="Escolher categoria" onCreate={allowCreate ? create : undefined} createLabel="Criar categoria" ariaLabel={ariaLabel} />
   );
 }
 

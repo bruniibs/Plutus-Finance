@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { LuArrowLeftRight, LuRepeat, LuUpload, LuChevronLeft, LuChevronRight, LuCopy, LuCreditCard, LuDownload, LuPencil, LuSearch, LuTrash2, LuX } from "react-icons/lu";
+import { LuArrowLeftRight, LuRepeat, LuUpload, LuChevronLeft, LuChevronRight, LuCopy, LuCreditCard, LuDownload, LuPencil, LuSearch, LuSplit, LuTrash2, LuX } from "react-icons/lu";
 import type { AppState, EffectiveStatus, Transaction } from "../../domain/types";
 import { addMonthsToKey, formatDate, formatMonth, formatMonthShort, monthKey, relativeDay } from "../../domain/dates";
 import { effectiveStatus, expenseValue, reportMonth } from "../../domain/ledger";
+import { isSplit, txCategoryIds } from "../../domain/splits";
+import { formatBRL } from "../../domain/money";
 import * as A from "../../store/actions";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
@@ -18,6 +20,18 @@ const STATUS: Record<EffectiveStatus, { label: string; tone: "ok" | "warn" | "ba
   scheduled: { label: "Agendado", tone: "info" },
   overdue: { label: "Atrasado", tone: "bad" },
 };
+
+/** "Mercado + Besteira + Higiene" (da maior parte para a menor). */
+export function splitNames(state: AppState, t: Transaction): string {
+  return [...(t.splits ?? [])].sort((a, b) => b.amount - a.amount)
+    .map((p) => state.categories.find((c) => c.id === p.categoryId)?.name ?? "Sem categoria").join(" + ");
+}
+
+/** Dica com o valor de cada parte: "Mercado R$ 195,00 · Besteira R$ 30,00". */
+export function splitTitle(state: AppState, t: Transaction): string {
+  return [...(t.splits ?? [])].sort((a, b) => b.amount - a.amount)
+    .map((p) => `${state.categories.find((c) => c.id === p.categoryId)?.name ?? "Sem categoria"} ${formatBRL(p.amount)}`).join(" · ");
+}
 
 export function signedAmount(t: Transaction): number {
   if (t.kind === "income") return t.amount;
@@ -62,7 +76,7 @@ export function TxRow({ t, state, today, compact }: { t: Transaction; state: App
       <button className="row-main as-btn" onClick={() => ui.openTx({ txId: t.id })}>
         <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}{t.recurrence && <LuRepeat className="rec-ic" aria-label="recorrente" />}</strong>
         <small>
-          {neutral ? (t.kind === "transfer" ? "Transferência" : "Pagamento de fatura") : parent ? `${parent.name} › ${cat!.name}` : cat?.name ?? "Sem categoria"}
+          {neutral ? (t.kind === "transfer" ? "Transferência" : "Pagamento de fatura") : isSplit(t) ? <span className="split-label" title={splitTitle(state, t)}><LuSplit aria-label="dividido" /> {splitNames(state, t)}</span> : parent ? `${parent.name} › ${cat!.name}` : cat?.name ?? "Sem categoria"}
           {" · "}{where}
           {compact ? ` · ${formatDate(t.date)}` : ""}
           {t.tags.length > 0 && <span className="tags">{t.tags.map((g) => <i key={g}>#{g}</i>)}</span>}
@@ -111,7 +125,7 @@ export function Transactions() {
       .filter((t) => type === "all" || (type === "expense" ? t.kind === "expense" || t.kind === "refund" : type === "transfer" ? t.kind === "transfer" || t.kind === "card_payment" : t.kind === type))
       .filter((t) => status === "all" || (!t.cardId && effectiveStatus(t, today) === status))
       .filter((t) => source === "all" || (source.startsWith("card:") ? t.cardId === source.slice(5) : t.accountId === source.slice(4) || t.toAccountId === source.slice(4)))
-      .filter((t) => !catIds || (t.categoryId && catIds.has(t.categoryId)))
+      .filter((t) => !catIds || txCategoryIds(t).some((c) => c && catIds.has(c)))
       .filter((t) => (lo == null || t.amount >= lo) && (hi == null || t.amount <= hi))
       .filter((t) => !term || t.description.toLowerCase().includes(term) || t.notes.toLowerCase().includes(term) || t.tags.some((g) => g.toLowerCase().includes(term.replace(/^#/, ""))))
       .sort((a, b) => (b.date === a.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)));

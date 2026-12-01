@@ -81,7 +81,7 @@ export function Field({ label, hint, children, className = "" }: { label: string
  * entram pela direita — 5 → 0,05 → 0,50 → 5,00. Apagar tira o último número. No celular abre
  * o teclado numérico. Colar "1.234,56" ou "1234" entende o valor normalmente.
  */
-export function MoneyInput({ id, value, onChange, big, allowNegative }: { id?: string; value: number | null; onChange: (c: number | null) => void; big?: boolean; allowNegative?: boolean }) {
+export function MoneyInput({ id, value, onChange, big, allowNegative, ariaLabel }: { id?: string; value: number | null; onChange: (c: number | null) => void; big?: boolean; allowNegative?: boolean; ariaLabel?: string }) {
   const ref = useRef<HTMLInputElement>(null);
   // sinal escolhido antes de digitar o primeiro número (campo vazio ou zerado: "-0" não existe)
   const [negPending, setNegPending] = useState(false);
@@ -116,6 +116,7 @@ export function MoneyInput({ id, value, onChange, big, allowNegative }: { id?: s
       <input
         ref={ref}
         id={id}
+        aria-label={ariaLabel}
         inputMode="numeric"
         autoComplete="off"
         placeholder="0,00"

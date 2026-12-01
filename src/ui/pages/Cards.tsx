@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from "react";
-import { LuArchive, LuBan, LuChevronLeft, LuChevronRight, LuCreditCard, LuFastForward, LuPencil, LuPlus, LuRotateCcw, LuTrash2 } from "react-icons/lu";
+import { LuArchive, LuBan, LuChevronLeft, LuChevronRight, LuCreditCard, LuFastForward, LuPencil, LuPlus, LuRotateCcw, LuSplit, LuTrash2 } from "react-icons/lu";
 import type { Card, Transaction } from "../../domain/types";
 import { addMonthsToKey, formatDate, formatMonth, formatMonthShort } from "../../domain/dates";
 import { cardUsage, currentInvoice, invoiceKeysForCard, summarizeInvoice, INVOICE_STATUS_LABEL, type InvoiceStatus } from "../../domain/invoices";
 import { formatBRL } from "../../domain/money";
+import { isSplit } from "../../domain/splits";
+import { splitNames, splitTitle } from "./Transactions";
 import * as A from "../../store/actions";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
@@ -205,7 +207,7 @@ export function Cards() {
                         <IconDot name={t.kind === "refund" ? "rotate-ccw" : cat?.icon ?? "tag"} color={cat?.color ?? "#9aa0b4"} size={32} />
                         <button className="row-main as-btn" onClick={() => t.kind === "expense" && ui.openTx({ txId: t.id })}>
                           <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}</strong>
-                          <small>{formatDate(t.date)} · {cat?.name ?? "Sem categoria"}{t.installment && ` · compra de ${formatBRL(t.installment.purchaseTotal)}`}</small>
+                          <small>{formatDate(t.date)} · {isSplit(t) ? <span className="split-label" title={splitTitle(state, t)}><LuSplit aria-label="dividido" /> {splitNames(state, t)}</span> : cat?.name ?? "Sem categoria"}{t.installment && ` · compra de ${formatBRL(t.installment.purchaseTotal)}`}</small>
                         </button>
                         <Money cents={t.kind === "refund" ? -t.amount : t.amount} tone={t.kind === "refund" ? "in" : undefined} />
                         <div className="row-actions">

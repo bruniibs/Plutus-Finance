@@ -97,7 +97,15 @@ export interface Transaction {
   recurrence?: { id: string; date: ISODate } | null; // gerado por uma recorrência (id + data da ocorrência)
   importKey?: string | null; // impressão digital da linha importada (evita importar duas vezes)
   debtId?: string | null; // pagamento de uma dívida (abate o saldo devedor quando pago)
+  /** Dividido em categorias (2+ partes que somam `amount`). `categoryId` fica sendo a da maior parte. */
+  splits?: Split[] | null;
   createdAt: string;
+}
+
+/** Parte de um lançamento dividido em categorias. */
+export interface Split {
+  categoryId: string | null;
+  amount: Cents;
 }
 
 export type Frequency =

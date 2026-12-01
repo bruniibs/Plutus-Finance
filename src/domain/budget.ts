@@ -3,6 +3,7 @@ import { addMonthsToKey, daysInMonth, monthKey, parseISO, parseMonth, toISO } fr
 import { expenseValue, isCardItem, reportMonth } from "./ledger";
 import { invoiceForPurchase } from "./invoices";
 import { virtualOccurrences } from "./recurrence";
+import { categoryParts } from "./splits";
 
 /**
  * REGRAS DE ORÇAMENTO
@@ -61,8 +62,8 @@ export function spendingByRoot(state: AppState, month: MonthKey, today: ISODate)
   for (const t of state.transactions) {
     const v = expenseValue(t);
     if (!v || reportMonth(t) !== month) continue;
-    if (t.status === "paid" || isCardItem(t)) add(t.categoryId, v, 0);
-    else add(t.categoryId, 0, v);
+    const done = t.status === "paid" || isCardItem(t);
+    for (const p of categoryParts(t, v)) add(p.categoryId, done ? p.value : 0, done ? 0 : p.value);
   }
   // Recorrências ainda não lançadas. No cartão vale o mês da fatura, então uma cobrança
   // no fim do mês anterior pode cair aqui — por isso a busca começa um mês antes.
@@ -134,11 +135,12 @@ export function cumulativeBudgetedSpending(state: AppState, month: MonthKey): { 
   for (const t of state.transactions) {
     const v = expenseValue(t);
     if (!v || reportMonth(t) !== month || !(t.status === "paid" || isCardItem(t))) continue;
-    const root = rootOf(state.categories, t.categoryId);
-    if (!root || !ids.has(root.id)) continue;
     // item de cartão de outro mês (compra antes da virada) conta no dia 1
     const d = monthKey(t.date) === month ? parseISO(t.date).d : 1;
-    perDay[d] += v;
+    for (const p of categoryParts(t, v)) {
+      const root = rootOf(state.categories, p.categoryId);
+      if (root && ids.has(root.id)) perDay[d] += p.value;
+    }
   }
   let acc = 0;
   return Array.from({ length: days }, (_, i) => ({ day: i + 1, total: (acc += perDay[i + 1]) }));

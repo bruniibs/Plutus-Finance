@@ -2,6 +2,7 @@ import type { Account, AppState, Category, Cents, EffectiveStatus, ISODate, Mont
 import { addMonthsToKey, monthKey } from "./dates";
 import { cardSignedAmount } from "./invoices";
 import { sum } from "./money";
+import { categoryParts } from "./splits";
 
 /**
  * REGRAS DE SALDO
@@ -118,11 +119,13 @@ export function expensesByCategory(txs: Transaction[], categories: Category[], m
   for (const t of txs) {
     const v = expenseValue(t);
     if (!v || reportMonth(t) !== month) continue;
-    const c = root(t.categoryId);
-    const key = c?.id ?? "none";
-    const slice = acc.get(key) ?? { categoryId: c?.id ?? null, name: c?.name ?? "Sem categoria", color: c?.color ?? "#9aa0b4", icon: c?.icon ?? "tag", value: 0 };
-    slice.value += v;
-    acc.set(key, slice);
+    for (const p of categoryParts(t, v)) {
+      const c = root(p.categoryId);
+      const key = c?.id ?? "none";
+      const slice = acc.get(key) ?? { categoryId: c?.id ?? null, name: c?.name ?? "Sem categoria", color: c?.color ?? "#9aa0b4", icon: c?.icon ?? "tag", value: 0 };
+      slice.value += p.value;
+      acc.set(key, slice);
+    }
   }
   return [...acc.values()].filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
 }

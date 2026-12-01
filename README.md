@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.13)
+## O que tem nesta versão (v0.14)
+
+- **Dividir em categorias** (v0.14): uma compra (ex.: mercado com besteira e higiene junto) continua sendo um lançamento só, mas cada parte conta na sua categoria em orçamentos, relatórios e gráficos. A categoria principal fica com o que sobrar. Funciona em conta e no cartão (parcelas e estornos na mesma proporção).
 
 - **Bot do Telegram** (v0.13): texto, foto de nota/comprovante ou áudio viram lançamentos na Caixa de entrada para conferir (veja acima).
 
@@ -163,6 +165,7 @@ Tudo em `src/domain/` — funções puras, sem React, cobertas por testes.
 | Calendário: evento no dia em que o dinheiro se move; compra no cartão é informativa (sai na fatura) | `calendar.ts` |
 | Orçamento: gasto = pago + cartão (mês da fatura) − estornos; previsto separado | `budget.ts` |
 | Recorrência: ocorrência = (regra, data); gerar de novo nunca duplica; excluída não volta | `recurrence.ts` |
+| Lançamento dividido: partes somam o total; cada parte conta na sua categoria; parcelas/estornos na mesma proporção (centavos exatos) | `splits.ts` |
 | Dívida: saldo = último valor conhecido + juros mensais − pagamentos pagos (lançamentos ligados ou da recorrência da parcela) | `debts.ts` |
 | Plano de quitação: orçamento mensal constante; parcela de dívida quitada reforça a próxima | `debts.ts` |
 
