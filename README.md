@@ -79,6 +79,8 @@ No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode de
 
 ## O que tem nesta versão (v0.15)
 
+- **Bot mais resistente** (v0.15): quando o Gemini está sobrecarregado (erro 503), o bot espera e tenta de novo e depois usa um modelo reserva (`GEMINI_FALLBACK_MODEL`, padrão `gemini-3.5-flash-lite`). Se tudo falhar, avisa que a IA do Google está sobrecarregada.
+
 - **Divisão pelo Telegram e nas recorrências** (v0.15): mande "mercado 250, sendo 30 de besteira e 25 de higiene" (ou a foto do cupom) e o bot já monta o lançamento dividido — na foto, ele soma os itens de cada outra categoria (partes a partir de R$ 5). Recorrências também podem ser divididas, e cada cobrança sai dividida igual.
 
 - **Dividir em categorias** (v0.14): uma compra (ex.: mercado com besteira e higiene junto) continua sendo um lançamento só, mas cada parte conta na sua categoria em orçamentos, relatórios e gráficos. A categoria principal fica com o que sobrar. Funciona em conta e no cartão (parcelas e estornos na mesma proporção).

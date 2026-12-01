@@ -14,6 +14,7 @@
 //   TELEGRAM_BOT_TOKEN      token do @BotFather
 //   GEMINI_API_KEY          chave da API do Gemini (aistudio.google.com)
 //   GEMINI_MODEL            modelo (padrão gemini-3.8-flash)
+//   GEMINI_FALLBACK_MODEL   reserva quando o principal está sobrecarregado (padrão gemini-3.5-flash-lite; "" desliga)
 //   PLUTUS_PUBLIC_URL       endereço público (no Render vem sozinho em RENDER_EXTERNAL_URL);
 //                           sem ele o bot busca as mensagens (modo de desenvolvimento)
 //   PLUTUS_TZ               fuso para "hoje" (padrão America/Sao_Paulo)
@@ -33,7 +34,7 @@ let telegram: TelegramConfig | undefined;
 if (botToken && geminiKey) {
   telegram = {
     token: botToken,
-    gemini: { apiKey: geminiKey, model: process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash" },
+    gemini: { apiKey: geminiKey, model: process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash", fallbackModel: process.env.GEMINI_FALLBACK_MODEL?.trim() },
     timeZone: process.env.PLUTUS_TZ || "America/Sao_Paulo",
   };
 } else if (botToken || geminiKey) {

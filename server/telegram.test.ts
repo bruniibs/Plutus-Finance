@@ -258,3 +258,46 @@ test("extração: compra dividida em categorias (a principal fica com o resto)",
   const none = await run(2000, []);
   if (none.ok) assert.equal(none.draft.splits, null);
 });
+
+test("extração: Google sobrecarregado (503) tenta de novo e depois usa o modelo reserva", async () => {
+  const s = stateWithAccount();
+  const okBody = { ehLancamento: true, motivo: "", transcript: "t", kind: "expense", description: "Pão", amountCents: 800, date: "2026-11-30", categoryId: null, sourceType: null, sourceId: null, installments: 1, notes: "", outrasCategorias: [] };
+  const seq = (statuses: number[]) => {
+    const models: string[] = [];
+    const f = (async (url: string) => {
+      models.push(decodeURIComponent(String(url).split("/models/")[1].split(":")[0]));
+      const st = statuses[models.length - 1] ?? 200;
+      return new Response(JSON.stringify(st === 200 ? { candidates: [{ content: { parts: [{ text: JSON.stringify(okBody) }] } }] } : { error: {} }), { status: st });
+    }) as unknown as typeof fetch;
+    return { f, models };
+  };
+  const cfg = (f: typeof fetch) => ({ apiKey: "k", model: "principal", fallbackModel: "reserva", retryDelayMs: 0, fetch: f });
+  const input = { text: "pão 8", state: s, today: "2026-11-30" };
+
+  const a = seq([503, 503, 200]);
+  const r = await extractTransaction(cfg(a.f), input);
+  assert.ok(r.ok);
+  assert.deepEqual(a.models, ["principal", "principal", "reserva"]);
+
+  const b = seq([503, 200]);
+  assert.ok((await extractTransaction(cfg(b.f), input)).ok);
+  assert.deepEqual(b.models, ["principal", "principal"]);
+
+  const c = seq([503, 503, 503]);
+  await assert.rejects(extractTransaction(cfg(c.f), input), /sobrecarregada/);
+
+  const d = seq([429, 200]); // sem cota no principal: vai direto para a reserva
+  assert.ok((await extractTransaction(cfg(d.f), input)).ok);
+  assert.deepEqual(d.models, ["principal", "reserva"]);
+
+  const e = seq([400]); // erro de configuração: não insiste
+  await assert.rejects(extractTransaction(cfg(e.f), input), /erro 400/);
+  assert.deepEqual(e.models, ["principal"]);
+});
+
+test("extração: modelo reserva inexistente não esconde o motivo real", async () => {
+  const s = stateWithAccount();
+  let n = 0;
+  const f = (async () => new Response("{}", { status: ++n <= 2 ? 503 : 404 })) as unknown as typeof fetch;
+  await assert.rejects(extractTransaction({ apiKey: "k", model: "principal", fallbackModel: "nao-existe", retryDelayMs: 0, fetch: f }, { text: "x", state: s, today: "2026-11-30" }), /sobrecarregada/);
+});

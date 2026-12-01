@@ -6,8 +6,15 @@ import { sanitizeDraft, type InboxDraft } from "../src/domain/inbox";
 export interface GeminiConfig {
   apiKey: string;
   model: string;
+  /** Modelo usado quando o principal está sobrecarregado ou sem cota ("" = nenhum). */
+  fallbackModel?: string;
+  /** Espera antes de tentar o modelo principal de novo (testes usam 0). */
+  retryDelayMs?: number;
   fetch?: typeof fetch;
 }
+
+export const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 
 export interface ExtractInput {
   text?: string;
@@ -90,25 +97,49 @@ export async function extractTransaction(cfg: GeminiConfig, input: ExtractInput)
   }];
   if (input.file) parts.push({ inline_data: { mime_type: input.file.mime, data: input.file.data.toString("base64") } });
 
-  let res: Response;
-  try {
-    res = await doFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
-        contents: [{ role: "user", parts }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
-  } catch {
-    throw new ExtractError("Não consegui falar com a IA agora. Tente de novo em instantes.");
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
+    contents: [{ role: "user", parts }],
+    generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA },
+  });
+  const call = (model: string) => doFetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.apiKey },
+    body,
+    signal: AbortSignal.timeout(25_000), // 3 tentativas cabem em ~1 min
+  });
+
+  // O Gemini às vezes responde 503 ("sobrecarregado") ou 500 por alguns segundos. Plano:
+  // tenta o modelo principal, espera e tenta de novo, depois usa o modelo reserva (mais leve,
+  // com cota separada — também serve quando o principal estoura o limite, 429).
+  const fallback = cfg.fallbackModel === undefined ? DEFAULT_FALLBACK_MODEL : cfg.fallbackModel;
+  const plan: { model: string; wait: number }[] = [{ model: cfg.model, wait: 0 }, { model: cfg.model, wait: cfg.retryDelayMs ?? 2000 }];
+  if (fallback && fallback !== cfg.model) plan.push({ model: fallback, wait: 0 });
+
+  let res: Response | null = null;
+  let lastStatus = 0;
+  for (let i = 0; i < plan.length; i++) {
+    const step = plan[i];
+    if (lastStatus === 429 && step.model === cfg.model) continue; // limite de uso: insistir não adianta
+    if (step.wait) await new Promise((r) => setTimeout(r, step.wait));
+    try {
+      res = await call(step.model);
+    } catch {
+      res = null; lastStatus = 0; // sem conexão ou demorou demais
+      continue;
+    }
+    if (res.ok) break;
+    console.error("Gemini", step.model, res.status, (await res.text().catch(() => "")).slice(0, 300));
+    // reserva com nome errado/indisponível (404/400): a mensagem certa é a do modelo principal
+    if (step.model !== cfg.model && lastStatus && (res.status === 404 || res.status === 400)) break;
+    lastStatus = res.status;
+    if (!RETRYABLE.has(res.status)) break; // erro de configuração (chave, modelo): tentar de novo não resolve
   }
-  if (res.status === 429) throw new ExtractError("A IA atingiu o limite de uso por agora. Tente de novo em alguns minutos.");
-  if (!res.ok) {
-    console.error("Gemini", res.status, (await res.text().catch(() => "")).slice(0, 500));
-    throw new ExtractError(`A IA recusou o pedido (erro ${res.status}).`);
+  if (!res?.ok) {
+    if (lastStatus === 0) throw new ExtractError("Não consegui falar com a IA agora. Tente de novo em instantes.");
+    if (lastStatus === 429) throw new ExtractError("A IA atingiu o limite de uso por agora. Tente de novo em alguns minutos.");
+    if (lastStatus === 500 || lastStatus === 503 || lastStatus === 504) throw new ExtractError("A IA do Google está sobrecarregada agora. Tente de novo em alguns minutos.");
+    throw new ExtractError(`A IA recusou o pedido (erro ${lastStatus}).`);
   }
   const data: any = await res.json();
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
