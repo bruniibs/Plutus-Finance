@@ -843,10 +843,8 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .update-bar { display: flex; align-items: center; gap: 12px; justify-content: space-between; background: var(--accent); color: var(--on-accent); padding: 8px 8px 8px 16px; border-radius: 14px; box-shadow: 0 12px 32px rgb(10 12 30 / .3); font-size: 14px; font-weight: 650; animation: pop .2s; }
 .update-bar button { border: 0; border-radius: 10px; padding: 7px 12px; font-weight: 800; background: var(--surface); color: var(--accent); white-space: nowrap; }
 .debt-toast { display: none; } /* torrada mordida: só no tema Toasts */
-<<<<<<< HEAD
 .money-sign { flex: none; width: 36px; height: 36px; margin-right: 4px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--ink-2); font-weight: 800; font-size: 16px; }
 .money-sign:hover { background: var(--accent-soft); color: var(--accent); }
-=======
 
 /* ---------- caixa de entrada (bot do Telegram) ---------- */
 .nav-count { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 750; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 99px; background: var(--accent); color: var(--on-accent); }
@@ -865,4 +863,3 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .inbox-item .btn-row { margin-top: 2px; }
 .tg-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; }
 .tg-code code { font-size: 16px; font-weight: 700; letter-spacing: .04em; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); user-select: all; }
->>>>>>> Bot do Telegram + caixa de entrada (v0.13)
