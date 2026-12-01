@@ -6,6 +6,7 @@ import { cardUsage, currentInvoice, invoiceKeysForCard, summarizeInvoice, INVOIC
 import { formatBRL } from "../../domain/money";
 import { isSplit } from "../../domain/splits";
 import { splitNames, splitTitle } from "./Transactions";
+import { AttachmentMark } from "../components/Attachments";
 import * as A from "../../store/actions";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
@@ -206,7 +207,7 @@ export function Cards() {
                       <li key={t.id} className="row tx-row">
                         <IconDot name={t.kind === "refund" ? "rotate-ccw" : cat?.icon ?? "tag"} color={cat?.color ?? "#9aa0b4"} size={32} />
                         <button className="row-main as-btn" onClick={() => t.kind === "expense" && ui.openTx({ txId: t.id })}>
-                          <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}</strong>
+                          <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}{t.attachments?.length ? <AttachmentMark n={t.attachments.length} /> : null}</strong>
                           <small>{formatDate(t.date)} · {isSplit(t) ? <span className="split-label" title={splitTitle(state, t)}><LuSplit aria-label="dividido" /> {splitNames(state, t)}</span> : cat?.name ?? "Sem categoria"}{t.installment && ` · compra de ${formatBRL(t.installment.purchaseTotal)}`}</small>
                         </button>
                         <Money cents={t.kind === "refund" ? -t.amount : t.amount} tone={t.kind === "refund" ? "in" : undefined} />

@@ -9,7 +9,7 @@ import { emptyState } from "../src/store/defaults";
 import type { AppState } from "../src/domain/types";
 import { describeDraft } from "../src/domain/inbox";
 import { migrate } from "../src/store/migrate";
-import { saveInvestment } from "../src/store/actions";
+import { applyInboxItem, saveInvestment } from "../src/store/actions";
 import { investmentStatus } from "../src/domain/investments";
 
 const TOKEN = "123456:TESTE";
@@ -22,12 +22,13 @@ const sent: { method: string; body: any }[] = [];
 const said = (chat: number) => sent.filter((s) => s.method === "sendMessage" && s.body.chat_id === String(chat)).map((s) => s.body.text as string);
 const lastSaid = (chat: number) => said(chat).at(-1) ?? "";
 
+let fileBytes = Buffer.from("FOTO-BYTES");
 const extractCalls: ExtractInput[] = [];
 let nextExtract: any = null;
 
 const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
   const u = String(url);
-  if (u.startsWith(`https://api.telegram.org/file/bot${TOKEN}/`)) return new Response(Buffer.from("FOTO-BYTES"));
+  if (u.startsWith(`https://api.telegram.org/file/bot${TOKEN}/`)) return new Response(fileBytes);
   const method = u.split("/").at(-1)!;
   const body = init?.body ? JSON.parse(String(init.body)) : {};
   sent.push({ method, body });
@@ -408,4 +409,26 @@ test("extração: atualização de investimento só com ids que existem", async 
   if (r.ok === "investimentos") assert.deepEqual(r.updates, [{ investmentId: id, value: 51234 }]);
   const none = await extractTransaction({ apiKey: "k", model: "m", fetch: gemini({ ...base, motivo: "Aplicações se registram no app.", atualizacoesInvestimento: [{ investmentId: "inventado", valueCents: 1 }] }) }, { text: "apliquei 500", state: s, today: "2026-11-30" });
   assert.equal(none.ok, false);
+});
+
+test("foto de nota vira comprovante do item (e vai junto ao confirmar)", async () => {
+  const c = await linkedUser(701);
+  fileBytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("nota-fiscal")]);
+  try {
+    nextExtract = draftOk();
+    await webhook(message(701, { photo: [{ file_id: "nota", file_size: 20 }] }));
+    const item = (await c.call("GET", "/api/inbox")).body.items[0];
+    const att = item.draft.attachments?.[0];
+    assert.ok(att, "o rascunho tem o comprovante");
+    assert.equal(att.mime, "image/jpeg");
+    const s = applyInboxItem(migrate((await c.call("GET", "/api/state")).body.state), item);
+    assert.deepEqual(s.transactions.at(-1)!.attachments, [att]);
+    // áudio não vira comprovante
+    nextExtract = draftOk();
+    await webhook(message(701, { voice: { file_id: "voz", mime_type: "audio/ogg", file_size: 20 } }));
+    const items = (await c.call("GET", "/api/inbox")).body.items;
+    assert.equal(items.at(-1).draft.attachments, undefined);
+  } finally {
+    fileBytes = Buffer.from("FOTO-BYTES");
+  }
 });

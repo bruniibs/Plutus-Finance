@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.18)
+## O que tem nesta versão (v0.19)
+
+- **Comprovantes** (v0.19): anexe a foto da nota/recibo (ou tire na hora pelo celular) ou um PDF ao lançamento. Fotos são reduzidas no aparelho (1600 px, JPEG) antes de subir. Foto ou PDF mandado ao bot do Telegram já vira comprovante do item. Os arquivos ficam numa tabela própria no servidor (não pesam no salvamento), só o dono abre, o tipo é conferido pelos bytes, limite de 5 MB por arquivo e 250 MB por conta; os que nenhum lançamento usa somem após 7 dias.
 
 - **Atualizar investimentos pelo bot** (v0.18): mande "o CDB tá em 2.150" ou o print do app da corretora. O bot reconhece quais investimentos são, mostra o valor de antes e o novo e grava só quando você toca em **Atualizar** (botões no próprio Telegram; o pedido expira em 48 h). O app aberto pega a mudança quando você volta para ele.
 

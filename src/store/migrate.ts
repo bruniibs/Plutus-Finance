@@ -1,5 +1,6 @@
 import type { AppState } from "../domain/types";
 import { SCHEMA_VERSION, defaultSettings } from "./defaults";
+import { cleanAttachments } from "../domain/attachments";
 
 /** Divisão em categorias inválida (soma errada, valores estranhos) é descartada: vale a categoria principal. */
 function cleanSplits<T extends { amount: number; splits?: unknown }>(t: T): T {
@@ -28,7 +29,14 @@ export function migrate(raw: unknown): AppState {
     accounts: s.accounts,
     cards: Array.isArray(s.cards) ? s.cards : [],
     categories: s.categories,
-    transactions: s.transactions.map((t) => cleanSplits(Object.assign({ paidAt: null, refundOf: null, recurrence: null }, t))),
+    transactions: s.transactions.map((t) => {
+      const out = cleanSplits(Object.assign({ paidAt: null, refundOf: null, recurrence: null }, t));
+      if (out.attachments !== undefined) {
+        const att = cleanAttachments(out.attachments);
+        if (att) out.attachments = att; else delete out.attachments;
+      }
+      return out;
+    }),
     budgets: Array.isArray(s.budgets) ? s.budgets : [],
     goals: (Array.isArray(s.goals) ? s.goals : []).map((g) => Object.assign({ entries: [], image: null, archived: false, description: "" }, g)),
     recurrences: (Array.isArray(s.recurrences) ? s.recurrences : []).map((r) => cleanSplits(Object.assign({ skipped: [], custom: null, tags: [], notes: "" }, r))),

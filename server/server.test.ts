@@ -209,3 +209,59 @@ test("esqueci a senha sem bot configurado: avisa que não está ligado", async (
   const h = await (await fetch(base + "/api/health")).json();
   assert.equal(h.telegramReset, false);
 });
+
+/* ---------- comprovantes ---------- */
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("foto-de-teste")]);
+const PDF = Buffer.from("%PDF-1.4\n% comprovante\n");
+
+test("comprovantes: envia, só o dono abre, tipo conferido pelos bytes", async () => {
+  const c = client();
+  await c.call("POST", "/api/auth/register", { email: newEmail(), password: "senha-forte" });
+  const up = await c.call("POST", "/api/attachments", { name: "nota do mercado.png", data: JPEG.toString("base64") });
+  assert.equal(up.status, 201);
+  assert.equal(up.body.mime, "image/jpeg"); // o nome dizia png, os bytes dizem jpeg
+  assert.equal(up.body.size, JPEG.length);
+
+  const res = await fetch(base + `/api/attachments/${up.body.id}`, { headers: { Cookie: c.cookie } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "image/jpeg");
+  assert.match(res.headers.get("content-security-policy") ?? "", /sandbox/);
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), JPEG);
+
+  // outra pessoa e quem não entrou não veem
+  const other = client();
+  await other.call("POST", "/api/auth/register", { email: newEmail(), password: "senha-forte" });
+  assert.equal((await fetch(base + `/api/attachments/${up.body.id}`, { headers: { Cookie: other.cookie } })).status, 404);
+  assert.equal((await fetch(base + `/api/attachments/${up.body.id}`)).status, 401);
+
+  const pdf = await c.call("POST", "/api/attachments", { name: "boleto.pdf", data: PDF.toString("base64") });
+  assert.equal(pdf.body.mime, "application/pdf");
+  assert.equal((await c.call("POST", "/api/attachments", { name: "virus.html", data: Buffer.from("<script>alert(1)</script>").toString("base64") })).status, 415);
+  assert.equal((await c.call("POST", "/api/attachments", { name: "x", data: "" })).status, 400);
+});
+
+test("comprovantes: os que nenhum lançamento usa somem depois de 7 dias", async () => {
+  const { collectGarbage } = await import("./attachments");
+  const c = client();
+  await c.call("POST", "/api/auth/register", { email: newEmail(), password: "senha-forte" });
+  const me = await c.call("GET", "/api/auth/me");
+  const used = (await c.call("POST", "/api/attachments", { name: "a.jpg", data: JPEG.toString("base64") })).body;
+  const orphan = (await c.call("POST", "/api/attachments", { name: "b.jpg", data: JPEG.toString("base64") })).body;
+  const s = emptyState();
+  s.accounts.push({ id: "a1", name: "Conta", institution: "", type: "corrente", initialBalance: 0, color: "", icon: "", includeInTotal: true, archived: false });
+  s.transactions.push({ id: "t1", kind: "expense", description: "Mercado", amount: 1000, date: "2026-11-01", dueDate: null, status: "paid", paidAt: "2026-11-01",
+    accountId: "a1", toAccountId: null, cardId: null, invoice: null, categoryId: null, paymentMethod: "", notes: "", tags: [], installment: null, createdAt: "", attachments: [used] });
+  const put = await c.call("PUT", "/api/state", { version: 0, state: s });
+  assert.equal(put.status, 200);
+  const st = await c.call("GET", "/api/state");
+  assert.equal(st.body.state.transactions[0].attachments[0].id, used.id); // passou pela validação
+
+  // hoje: nada some (dá tempo de desfazer)
+  assert.equal(await collectGarbage(db, me.body.user.id, st.body.state), 0);
+  const later = new Date(Date.now() + 8 * 86400_000);
+  assert.equal(await collectGarbage(db, me.body.user.id, st.body.state, later), 1);
+  assert.equal((await fetch(base + `/api/attachments/${orphan.id}`, { headers: { Cookie: c.cookie } })).status, 404);
+  assert.equal((await fetch(base + `/api/attachments/${used.id}`, { headers: { Cookie: c.cookie } })).status, 200);
+});

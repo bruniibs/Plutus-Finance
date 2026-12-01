@@ -13,6 +13,7 @@ import { migrate } from "../src/store/migrate";
 import { addInvestmentEntry } from "../src/store/actions";
 import { ExtractError, extractTransaction, type Extracted, type GeminiConfig, type InvestmentUpdate } from "./extract";
 import { Throttle } from "./auth";
+import { AttachmentError, saveAttachment } from "./attachments";
 
 export interface TelegramConfig {
   token: string;
@@ -290,8 +291,9 @@ export async function handleUpdate(db: DB, cfg: TelegramConfig, update: any, now
   const state = await loadState(db, userId);
   const today = todayIn(cfg.timeZone ?? "America/Sao_Paulo", now);
   let result: Extracted;
+  let file: { data: Buffer; mime: string } | undefined;
   try {
-    const file = media ? { data: (await tg.download(media.fileId)).data, mime: media.mime } : undefined;
+    file = media ? { data: (await tg.download(media.fileId)).data, mime: media.mime } : undefined;
     const input = { text, file, state, today };
     result = cfg.extract ? await cfg.extract(input) : await extractTransaction(cfg.gemini, input);
   } catch (e) {
@@ -310,6 +312,16 @@ export async function handleUpdate(db: DB, cfg: TelegramConfig, update: any, now
     return;
   }
   if (!result.ok) return void tg.say(chatId, `🤔 ${result.reason}`);
+
+  // foto da nota ou PDF: fica guardado como comprovante do lançamento (áudio não)
+  if (file && media && media.origin !== "audio") {
+    try {
+      const name = media.origin === "foto" ? `nota-${today}.jpg` : String(msg.document?.file_name ?? "");
+      result.draft.attachments = [await saveAttachment(db, userId, file.data, name, now)];
+    } catch (e) {
+      if (!(e instanceof AttachmentError)) console.error(e); // sem espaço ou formato estranho: segue sem anexo
+    }
+  }
 
   const item: InboxItem = { id: randomUUID(), draft: result.draft, origin: media?.origin ?? "texto", text: result.transcript || text, createdAt: now.toISOString() };
   await db.run("INSERT INTO inbox (id, user_id, draft, origin, text, created_at) VALUES (?, ?, ?, ?, ?, ?)",

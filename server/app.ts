@@ -5,6 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { DB } from "./db";
 import * as auth from "./auth";
 import { migrate } from "../src/store/migrate";
+import { AttachmentError, collectGarbage, getAttachment, MAX_ATTACHMENT, saveAttachment } from "./attachments";
 import { createLinkCode, createResetCode, handleUpdate, listInbox, RESET_MINUTES, telegramApi, telegramStatus, useResetCode, webhookSecret, type TelegramConfig } from "./telegram";
 
 export interface AppOptions {
@@ -126,7 +127,40 @@ export function createApp(opts: AppOptions) {
       return send(res, 200, { ok: true });
     }
 
+    // comprovante: só o dono abre (o cookie vai junto no <img src>)
+    const attItem = /^\/api\/attachments\/([\w-]{1,64})$/.exec(path);
+    if (method === "GET" && attItem) {
+      const { user } = await requireUser(req);
+      const a = await getAttachment(db, user.id, attItem[1]);
+      if (!a) throw new HttpError(404, "Comprovante não encontrado.");
+      const headers: Record<string, string> = {
+        "Content-Type": a.mime,
+        "Content-Length": String(a.data.length),
+        "Cache-Control": "private, max-age=31536000, immutable", // o arquivo de um id nunca muda
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(a.name)}`,
+      };
+      // imagem enviada por alguém nunca roda nada na origem do app
+      if (a.mime.startsWith("image/")) headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+      res.writeHead(200, headers);
+      res.end(a.data);
+      return;
+    }
+
     switch (route) {
+      case "POST /api/attachments": {
+        const { user } = await requireUser(req);
+        const body = await readJson(req, Math.ceil(MAX_ATTACHMENT * 1.4) + 4096);
+        if (typeof body.data !== "string") throw new HttpError(400, "Arquivo ausente.");
+        try {
+          const meta = await saveAttachment(db, user.id, Buffer.from(body.data, "base64"), body.name);
+          return send(res, 201, meta);
+        } catch (e) {
+          if (e instanceof AttachmentError) throw new HttpError(e.status, e.message);
+          throw e;
+        }
+      }
+
       case "GET /api/health":
         return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode, telegramReset: !!opts.telegram, version: BUILD });
 
@@ -256,6 +290,7 @@ export function createApp(opts: AppOptions) {
           { sql: "DELETE FROM telegram_codes WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM password_resets WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM pending_actions WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM attachments WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM states WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM users WHERE id = ?", args: [user.id] },
         ]);
@@ -321,6 +356,8 @@ export function createApp(opts: AppOptions) {
           ? await db.run("INSERT INTO states (user_id, data, version, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(user_id) DO NOTHING", [user.id, data, now])
           : await db.run("UPDATE states SET data = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND version = ?", [data, now, user.id, body.version]);
         if (!changes) throw new HttpError(409, "Seus dados foram alterados em outra aba ou aparelho.", await getState(user.id));
+        // comprovantes sem lançamento há mais de 7 dias saem (não atrasa a resposta)
+        if (data) void collectGarbage(db, user.id, JSON.parse(data)).catch((e) => console.error("limpeza de comprovantes", e));
         return send(res, 200, { version: body.version + 1 });
       }
     }

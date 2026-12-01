@@ -88,6 +88,19 @@ const MIGRATIONS: string[][] = [
        created_at TEXT NOT NULL
      )`,
   ],
+  // v5: comprovantes (foto da nota, PDF) — fora do documento de estado para o salvamento continuar leve
+  [
+    `CREATE TABLE IF NOT EXISTS attachments (
+       id TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       mime TEXT NOT NULL,
+       name TEXT NOT NULL,
+       size INTEGER NOT NULL,
+       data BLOB NOT NULL,
+       created_at TEXT NOT NULL
+     )`,
+    `CREATE INDEX IF NOT EXISTS attachments_user ON attachments(user_id, created_at)`,
+  ],
 ];
 
 /** Aceita caminho de arquivo ("data/plutus.db"), ":memory:" ou URL do Turso ("libsql://…"). */

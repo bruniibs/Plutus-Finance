@@ -8,6 +8,7 @@ import { useUI } from "../ui";
 import { refreshInbox, resolveInboxItem, useInbox } from "../inbox";
 import { Badge, Button, Empty, IconButton, Panel } from "../components/kit";
 import { go } from "../router";
+import { AttachmentThumb } from "../components/Attachments";
 
 const ORIGIN = {
   texto: { icon: <LuMessageSquare />, label: "Mensagem" },
@@ -43,6 +44,7 @@ function Item({ item }: { item: InboxItem }) {
       <strong className={`inbox-sum k-${d.kind}`}>{describeDraft(d, state)}</strong>
       {item.text && <p className="inbox-quote">“{item.text}”</p>}
       {d.notes && <p className="hint">{d.notes}</p>}
+      {d.attachments?.length ? <div className="att-list">{d.attachments.map((x) => <AttachmentThumb key={x.id} a={x} />)}</div> : null}
       {!ready && <p className="inbox-warn">Faltou {[d.amount == null && "o valor", !d.source && "a conta ou cartão"].filter(Boolean).join(" e ")} — complete em Revisar.</p>}
       <div className="btn-row">
         {ready && <Button variant="primary" icon={<LuCheck />} onClick={add}>Adicionar</Button>}

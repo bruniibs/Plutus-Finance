@@ -15,6 +15,7 @@ import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase 
 import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
 import { uid } from "./defaults";
 import { inboxKey, type InboxItem } from "../domain/inbox";
+import { cleanAttachments, type AttachmentMeta } from "../domain/attachments";
 import { isSplit, normalizeSplits, scaleSplits, txCategoryIds, type Split } from "../domain/splits";
 
 export class ValidationError extends Error {}
@@ -27,6 +28,12 @@ const now = () => new Date().toISOString();
 function assertAmount(v: Cents) {
   if (!Number.isInteger(v) || v <= 0) fail("Informe um valor maior que zero.");
   if (v > 100_000_000_00) fail("Valor alto demais — confira se digitou certo.");
+}
+
+/** Campo de comprovantes do lançamento: lista nova, a antiga (se não veio nada) ou nenhum. */
+function attachmentsOf(next: AttachmentMeta[] | undefined, prev: AttachmentMeta[] | undefined): { attachments?: AttachmentMeta[] } {
+  const list = next === undefined ? prev : cleanAttachments(next);
+  return list && list.length ? { attachments: list } : {};
 }
 
 const accountExists = (s: AppState, id: string | null) => !!id && s.accounts.some((a) => a.id === id);
@@ -58,6 +65,8 @@ export interface TxInput {
   categoryId: string | null;
   /** Dividir em categorias: partes que somam `amount` (vazio/null = não dividir). */
   splits?: Split[] | null;
+  /** Comprovantes (undefined = manter os que já tinha, ao editar). */
+  attachments?: AttachmentMeta[];
   paymentMethod: string;
   notes: string;
   tags: string[];
@@ -90,6 +99,7 @@ export function saveTransaction(s: AppState, input: TxInput, editingId?: string)
     invoice: null,
     categoryId: cat.categoryId,
     splits: cat.splits,
+    ...attachmentsOf(input.attachments, prev?.attachments),
     paymentMethod: input.paymentMethod,
     notes: input.notes,
     tags: input.tags,
@@ -120,6 +130,8 @@ export interface CardPurchaseInput {
   categoryId: string | null;
   /** Dividir em categorias: partes que somam o valor TOTAL (cada parcela é dividida na mesma proporção). */
   splits?: Split[] | null;
+  /** Comprovantes da compra (vão em todas as parcelas). undefined = manter, ao editar. */
+  attachments?: AttachmentMeta[];
   notes: string;
   tags: string[];
   firstInvoice: MonthKey | null; // null = calculado pela data e fechamento
@@ -160,6 +172,7 @@ export function saveCardPurchase(s: AppState, input: CardPurchaseInput, editingG
     invoice: p.invoice,
     categoryId: cat.categoryId,
     splits: cat.splits ? scaleSplits(cat.splits, p.amount) : null,
+    ...attachmentsOf(input.attachments, old[0]?.attachments),
     paymentMethod: "Crédito",
     notes: input.notes,
     tags: input.tags,
@@ -1003,8 +1016,8 @@ export function applyInboxItem(s: AppState, item: InboxItem): AppState {
   const [type, id] = d.source.split(":");
   const notes = d.notes;
   const next = type === "card"
-    ? saveCardPurchase(s, { description: d.description, amount: d.amount, date: d.date, installments: d.installments, cardId: id, categoryId: d.categoryId, splits: d.splits, notes, tags: [], firstInvoice: null })
+    ? saveCardPurchase(s, { description: d.description, amount: d.amount, date: d.date, installments: d.installments, cardId: id, categoryId: d.categoryId, splits: d.splits, attachments: d.attachments, notes, tags: [], firstInvoice: null })
     : saveTransaction(s, { kind: d.kind, description: d.description, amount: d.amount, date: d.date, dueDate: null, status: "paid", accountId: id, toAccountId: null,
-        categoryId: d.categoryId, splits: d.splits, paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes, tags: [] });
+        categoryId: d.categoryId, splits: d.splits, attachments: d.attachments, paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes, tags: [] });
   return tagCreated(s, next, inboxKey(item.id));
 }

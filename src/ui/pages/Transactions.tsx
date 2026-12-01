@@ -12,6 +12,7 @@ import { IconDot } from "../icons";
 import { Badge, Button, Empty, IconButton, Money, Panel } from "../components/kit";
 import { CategorySelect, SourceSelect } from "../components/pickers";
 import { toCSV, downloadText } from "../export";
+import { AttachmentMark } from "../components/Attachments";
 import { go } from "../router";
 
 const STATUS: Record<EffectiveStatus, { label: string; tone: "ok" | "warn" | "bad" | "info" }> = {
@@ -75,7 +76,7 @@ export function TxRow({ t, state, today, compact }: { t: Transaction; state: App
     <li className="row tx-row">
       <IconDot name={icon} color={color} />
       <button className="row-main as-btn" onClick={() => ui.openTx({ txId: t.id })}>
-        <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}{t.recurrence && <LuRepeat className="rec-ic" aria-label="recorrente" />}</strong>
+        <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}{t.recurrence && <LuRepeat className="rec-ic" aria-label="recorrente" />}{t.attachments?.length ? <AttachmentMark n={t.attachments.length} /> : null}</strong>
         <small>
           {neutral ? (t.investmentId ? (t.accountId ? "Aplicação em investimento" : "Resgate de investimento") : t.kind === "transfer" ? "Transferência" : "Pagamento de fatura") : isSplit(t) ? <span className="split-label" title={splitTitle(state, t)}><LuSplit aria-label="dividido" /> {splitNames(state, t)}</span> : parent ? `${parent.name} › ${cat!.name}` : cat?.name ?? "Sem categoria"}
           {" · "}{where}

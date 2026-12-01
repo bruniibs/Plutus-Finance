@@ -1,5 +1,6 @@
 import type { AppState } from "../domain/types";
 import type { InboxItem } from "../domain/inbox";
+import type { AttachmentMeta } from "../domain/attachments";
 
 export interface User {
   id: string;
@@ -44,6 +45,7 @@ export const api = {
   deleteAccount: (password: string) => call<{ ok: true }>("DELETE", "/api/account", { password }),
   getState: () => call<{ state: unknown; version: number }>("GET", "/api/state"),
   putState: (version: number, state: AppState | null) => call<{ version: number }>("PUT", "/api/state", { version, state }),
+  uploadAttachment: (name: string, data: string) => call<AttachmentMeta>("POST", "/api/attachments", { name, data }),
   inbox: () => call<{ items: InboxItem[] }>("GET", "/api/inbox"),
   deleteInbox: (id: string) => call<{ ok: true }>("DELETE", `/api/inbox/${encodeURIComponent(id)}`),
   telegram: () => call<{ enabled: boolean; linked: boolean; botUsername: string | null }>("GET", "/api/telegram"),

@@ -1,6 +1,6 @@
 // Caixa de entrada: lançamentos sugeridos (pelo bot do Telegram) esperando revisão no app.
 // Nada aqui entra nos saldos até a pessoa confirmar — a IA pode errar valor, conta ou categoria.
-import type { AppState, Cents, ISODate, Split } from "./types";
+import type { AppState, AttachmentMeta, Cents, ISODate, Split } from "./types";
 import { formatBRL } from "./money";
 import { formatDate } from "./dates";
 import { normalizeSplits } from "./splits";
@@ -17,6 +17,8 @@ export interface InboxDraft {
   notes: string;
   /** Dividido em categorias (partes somam `amount`; `categoryId` = a maior parte). */
   splits?: Split[] | null;
+  /** Foto/PDF que veio pelo bot, já guardado como comprovante. */
+  attachments?: AttachmentMeta[];
 }
 
 export interface InboxItem {

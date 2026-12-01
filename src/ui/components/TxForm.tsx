@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight, LuChevronDown, LuCreditCard, LuRepeat } from "react-icons/lu";
 import type { AppState, Category, CategoryKind, Frequency, TxStatus } from "../../domain/types";
+import type { AttachmentMeta } from "../../domain/attachments";
+import { AttachmentsField } from "./Attachments";
 import { SplitEditor, rowsFromSplits, splitRemainder, splitsFromRows, type SplitRow } from "./SplitEditor";
 import { FREQUENCY_LABEL } from "../../domain/recurrence";
 import { addMonthsToKey, formatDate, formatMonth } from "../../domain/dates";
@@ -32,7 +34,7 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
       description: t.description, date: t.date, dueDate: "", status: "paid" as TxStatus, toAccountId: null as string | null,
       categoryId: t.categoryId, installments: t.installment?.total ?? 1, firstInvoice: items[0]?.invoice ?? null,
       paymentMethod: "Crédito", notes: t.notes, tags: t.tags.join(", "), groupId: t.installment?.groupId ?? t.id,
-      rows: initialRows(A.purchaseSplits(state, t), t.categoryId),
+      rows: initialRows(A.purchaseSplits(state, t), t.categoryId), attachments: t.attachments ?? [],
     };
   }
   if (t) {
@@ -40,7 +42,7 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
       kind: t.kind as Kind, source: "acc:" + t.accountId, amount: t.amount, description: t.description, date: t.date,
       dueDate: t.dueDate ?? "", status: t.status, toAccountId: t.toAccountId, categoryId: t.categoryId, installments: 1,
       firstInvoice: null, paymentMethod: t.paymentMethod, notes: t.notes, tags: t.tags.join(", "), groupId: undefined as string | undefined,
-      rows: initialRows(t.splits ?? null, t.categoryId),
+      rows: initialRows(t.splits ?? null, t.categoryId), attachments: t.attachments ?? [],
     };
   }
   const d = opts?.inbox?.draft;
@@ -51,7 +53,7 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
       status: (d.date > today ? "pending" : "paid") as TxStatus, toAccountId: null as string | null,
       categoryId: d.categoryId, installments: src.startsWith("card:") ? d.installments : 1, firstInvoice: null as string | null,
       paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes: d.notes, tags: "", groupId: undefined as string | undefined,
-      rows: initialRows(d.splits, d.categoryId),
+      rows: initialRows(d.splits, d.categoryId), attachments: d.attachments ?? [],
     };
   }
   const source = opts?.cardId ? "card:" + opts.cardId : "acc:" + (opts?.accountId ?? firstAcc);
@@ -59,7 +61,7 @@ function initial(state: AppState, opts: ReturnType<typeof useUI>["txForm"], toda
     kind: (opts?.kind ?? "expense") as Kind, source, amount: null as number | null, description: "", date: opts?.date ?? today, dueDate: "",
     status: (opts?.date && opts.date > today ? "pending" : "paid") as TxStatus, toAccountId: state.accounts.find((a) => !a.archived && "acc:" + a.id !== source)?.id ?? null,
     categoryId: null as string | null, installments: 1, firstInvoice: null as string | null, paymentMethod: "Pix", notes: "", tags: "", groupId: undefined as string | undefined,
-    rows: [] as SplitRow[],
+    rows: [] as SplitRow[], attachments: [] as AttachmentMeta[],
   };
 }
 
@@ -151,13 +153,13 @@ export function TxForm() {
     } else if (isCard) {
       ok = run((s) => A.saveCardPurchase(s, {
         description: f.description, amount: f.amount ?? 0, date: f.date, installments: f.installments, cardId: sourceId!,
-        categoryId: f.categoryId, splits, notes: f.notes, tags, firstInvoice: f.firstInvoice,
+        categoryId: f.categoryId, splits, attachments: f.attachments, notes: f.notes, tags, firstInvoice: f.firstInvoice,
       }, f.groupId), editing ? "Compra atualizada." : f.installments > 1 ? `Compra registrada em ${f.installments}x.` : "Compra registrada.", { undoable: true });
     } else {
       ok = run((s) => A.saveTransaction(s, {
         kind: f.kind, description: f.description, amount: f.amount ?? 0, date: f.date,
         dueDate: f.status === "paid" ? (f.dueDate || null) : (f.dueDate || f.date), status: f.status,
-        accountId: sourceId, toAccountId: f.toAccountId, categoryId: f.categoryId, splits, paymentMethod: f.paymentMethod, notes: f.notes, tags,
+        accountId: sourceId, toAccountId: f.toAccountId, categoryId: f.categoryId, splits, attachments: f.attachments, paymentMethod: f.paymentMethod, notes: f.notes, tags,
       }, editing ? opts!.txId : undefined), editing ? "Lançamento atualizado." : "Lançamento registrado.", { undoable: true });
     }
     if (ok) { fromInbox?.onSaved(); ui.closeTx(); }
@@ -208,6 +210,7 @@ export function TxForm() {
         {f.kind !== "transfer" && (
           <SplitEditor kind={f.kind as CategoryKind} total={f.amount} main={f.categoryId} rows={f.rows} onChange={(rows) => set("rows", rows)} />
         )}
+        {!(repeat && !editing) && <AttachmentsField value={f.attachments} onChange={(v) => set("attachments", v)} />}
 
         {isCard && invoiceInfo && (
           <div className="card-box">

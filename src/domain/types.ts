@@ -1,6 +1,8 @@
 // Modelo de dados do Plutus.
 // Regra de ouro: todo valor monetário é um inteiro em CENTAVOS (R$ 10,50 = 1050).
 // Datas são strings ISO "AAAA-MM-DD" (sem fuso horário, para não "pular" de dia).
+import type { AttachmentMeta } from "./attachments";
+export type { AttachmentMeta };
 
 export type ISODate = string; // "2026-11-25"
 export type MonthKey = string; // "2026-11"
@@ -99,6 +101,8 @@ export interface Transaction {
   debtId?: string | null; // pagamento de uma dívida (abate o saldo devedor quando pago)
   /** Aplicação/resgate de um investimento (transferência com um dos lados sendo o investimento). */
   investmentId?: string | null;
+  /** Comprovantes (foto da nota, PDF); o arquivo fica no servidor. */
+  attachments?: AttachmentMeta[];
   /** Dividido em categorias (2+ partes que somam `amount`). `categoryId` fica sendo a da maior parte. */
   splits?: Split[] | null;
   createdAt: string;

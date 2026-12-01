@@ -908,3 +908,19 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .inv-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .inv-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 .inv-legend small { color: var(--ink-3); }
+
+/* comprovantes */
+.att-field { display: grid; gap: 10px; }
+.att-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.att-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.att { position: relative; width: 76px; display: grid; gap: 3px; justify-items: center; }
+.att-img, .att-pdf, .att-busy { width: 76px; height: 76px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); overflow: hidden; display: grid; place-items: center; padding: 0; color: var(--ink-2); text-decoration: none; }
+.att-busy { color: var(--accent); }
+.att-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.att-pdf { gap: 2px; font-size: 12px; font-weight: 700; color: var(--out); }
+.att-img:hover, .att-pdf:hover { border-color: var(--accent); }
+.att-meta { font-size: 11.5px; color: var(--ink-3); }
+.att-x { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); display: grid; place-items: center; padding: 0; box-shadow: var(--shadow); }
+.att-x:hover { color: var(--out); }
+.att-full { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 10px; }
+.inbox-item .att-list { margin: 4px 0; }
