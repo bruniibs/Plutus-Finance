@@ -6,6 +6,7 @@ import { rootOf } from "./budget";
 import { monthlyEquivalent, virtualOccurrences } from "./recurrence";
 import { formatBRL, sum } from "./money";
 import { categoryParts } from "./splits";
+import { investmentsValueAt } from "./investments";
 
 /**
  * RELATÓRIOS
@@ -233,10 +234,10 @@ export function futureCommitment(state: AppState, today: ISODate, months = 12): 
   return keys.map((k) => { const p = pts.get(k)!; p.total = p.installments + p.recurring + p.pending; return p; });
 }
 
-export interface WorthPoint { month: MonthKey; assets: Cents; cardDebt: Cents; net: Cents }
+export interface WorthPoint { month: MonthKey; assets: Cents; investments: Cents; cardDebt: Cents; net: Cents }
 
 /**
- * Patrimônio financeiro no fim de cada mês = saldo de TODAS as contas (inclusive reservas)
+ * Patrimônio financeiro no fim de cada mês = saldo de TODAS as contas (inclusive reservas) + investimentos
  * - dívida de cartão (compras feitas até a data menos pagamentos feitos até a data).
  * Observação: o saldo inicial de cada conta é considerado desde sempre.
  */
@@ -260,7 +261,8 @@ export function netWorthSeries(state: AppState, months: MonthKey[]): WorthPoint[
       }
     }
     debt = Math.max(0, debt);
-    return { month: m, assets, cardDebt: debt, net: assets - debt };
+    const investments = investmentsValueAt(state.investments, end);
+    return { month: m, assets, investments, cardDebt: debt, net: assets + investments - debt };
   });
 }
 

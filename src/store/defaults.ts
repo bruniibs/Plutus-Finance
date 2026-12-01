@@ -36,13 +36,14 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   budgets: "Orçamentos",
   goals: "Metas",
   debts: "Dívidas",
+  investments: "Investimentos",
 };
 
 export const defaultSettings = (): Settings => ({
   theme: "system",
   palette: "classico",
   accent: "azul",
-  widgets: (["summary", "forecast", "upcoming", "budgets", "goals", "cards", "categories", "subscriptions", "accounts", "evolution", "debts"] as WidgetId[]).map((id) => ({ id, visible: true })),
+  widgets: (["summary", "forecast", "upcoming", "budgets", "goals", "cards", "categories", "subscriptions", "accounts", "evolution", "debts", "investments"] as WidgetId[]).map((id) => ({ id, visible: true })),
   hideValues: false,
   userName: "",
 });
@@ -102,6 +103,7 @@ export function emptyState(): AppState {
     budgets: [],
     goals: [],
     debts: [],
+    investments: [],
     settings: defaultSettings(),
   };
 }

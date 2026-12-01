@@ -4,7 +4,8 @@
  * Se algo estiver errado, a ação lança um Error com mensagem em português,
  * e a interface mostra essa mensagem sem alterar nada.
  */
-import type { Account, AppState, Budget, Card, Debt, Goal, GoalEntry, Category, Cents, ISODate, MonthKey, Recurrence, Transaction, TxKind, TxStatus } from "../domain/types";
+import type { Account, AppState, Budget, Card, Debt, Goal, GoalEntry, Category, Cents, ISODate, Investment, InvestmentEntry, MonthKey, Recurrence, Transaction, TxKind, TxStatus } from "../domain/types";
+import { INVESTMENT_KIND, investmentValueAt } from "../domain/investments";
 import { occurrenceTx, syncRecurrences } from "../domain/recurrence";
 import { goalSaved } from "../domain/goals";
 import { debtStatus, nextDueDate } from "../domain/debts";
@@ -296,6 +297,9 @@ export function deleteTransaction(s: AppState, id: string): AppState {
   // transferência criada por um aporte/retirada de meta: o registro da meta sai junto
   const goal = s.goals.find((g) => g.entries.some((e) => e.txId === id));
   if (goal) return deleteGoalEntry(s, goal.id, goal.entries.find((e) => e.txId === id)!.id);
+  // aplicação/resgate de investimento: o movimento do investimento sai junto
+  const inv = (s.investments ?? []).find((i) => i.entries.some((e) => e.txId === id));
+  if (inv) return deleteInvestmentEntry(s, inv.id, inv.entries.find((e) => e.txId === id)!.id);
   const t = s.transactions.find((x) => x.id === id);
   // ocorrência de recorrência excluída não deve ser gerada de novo
   const recurrences = t?.recurrence
@@ -314,6 +318,7 @@ export function duplicateTransaction(s: AppState, id: string): AppState {
     });
   }
   if (t.kind === "card_payment" || t.kind === "refund") fail("Pagamentos de fatura e estornos não podem ser duplicados.");
+  if (t.investmentId) fail("Aplicações e resgates são registrados na tela de Investimentos.");
   const copy: Transaction = { ...t, id: uid(), description: `${t.description} (cópia)`, recurrence: null, createdAt: now() };
   return { ...s, transactions: [...s.transactions, copy] };
 }
@@ -615,6 +620,110 @@ export function deleteGoalEntry(s: AppState, goalId: string, entryId: string): A
 /** Exclui a meta. Transferências já feitas continuam (o dinheiro realmente se moveu). */
 export function deleteGoal(s: AppState, goalId: string): AppState {
   return { ...s, goals: s.goals.filter((g) => g.id !== goalId) };
+}
+
+// ---------------------------------------------------------------- investimentos
+
+export type InvestmentInput = Omit<Investment, "id" | "entries" | "createdAt" | "archived"> & {
+  id?: string;
+  archived?: boolean;
+  /** Só ao criar: quanto já está aplicado (só registro, nenhum saldo muda) e desde quando. */
+  startAmount?: Cents | null;
+  startDate?: ISODate | null;
+  /** Só ao criar: quanto vale hoje (se for diferente do aplicado). */
+  currentValue?: Cents | null;
+};
+
+const investmentOf = (s: AppState, id: string) => (s.investments ?? []).find((i) => i.id === id) ?? fail("Investimento não encontrado.");
+
+export function saveInvestment(s: AppState, input: InvestmentInput, today: ISODate): AppState {
+  if (!input.name.trim()) fail("Dê um nome para o investimento.");
+  if (!(input.kind in INVESTMENT_KIND)) fail("Escolha o tipo do investimento.");
+  const prev = input.id ? investmentOf(s, input.id) : undefined;
+  const entries: InvestmentEntry[] = prev?.entries ?? [];
+  if (!prev) {
+    const start = input.startAmount ?? 0;
+    if (!Number.isInteger(start) || start < 0) fail("Valor aplicado inválido.");
+    const startDate = input.startDate || today;
+    if (startDate > today) fail("A data da aplicação não pode ser no futuro.");
+    if (start > 0) entries.push({ id: uid(), kind: "deposit", amount: start, date: startDate, note: "Valor inicial", txId: null });
+    const cur = input.currentValue;
+    if (cur != null) {
+      if (!Number.isInteger(cur) || cur < 0) fail("Valor atual inválido.");
+      if (cur !== start) entries.push({ id: uid(), kind: "value", amount: cur, date: today, note: "", txId: null });
+    }
+  }
+  const { startAmount, startDate, currentValue, ...rest } = input;
+  void startAmount; void startDate; void currentValue;
+  const inv: Investment = {
+    ...rest,
+    name: input.name.trim(),
+    institution: input.institution.trim(),
+    notes: input.notes.trim(),
+    id: prev?.id ?? uid(),
+    entries,
+    archived: input.archived ?? prev?.archived ?? false,
+    createdAt: prev?.createdAt ?? today,
+  };
+  const list = s.investments ?? [];
+  return { ...s, investments: prev ? list.map((i) => (i.id === inv.id ? inv : i)) : [...list, inv] };
+}
+
+export interface InvestmentEntryInput {
+  kind: InvestmentEntry["kind"];
+  amount: Cents;
+  date: ISODate;
+  note: string;
+  /** Aplicação: conta de onde sai o dinheiro. Resgate: conta para onde volta. null = só registrar. */
+  accountId: string | null;
+}
+
+/** Aplicação, resgate ou "hoje vale X". Com conta escolhida, o dinheiro sai/entra de verdade (transferência). */
+export function addInvestmentEntry(s: AppState, invId: string, input: InvestmentEntryInput): AppState {
+  const inv = investmentOf(s, invId);
+  if (!input.date) fail("Informe a data.");
+  if (input.kind === "value") {
+    if (!Number.isInteger(input.amount) || input.amount < 0) fail("Informe quanto o investimento vale.");
+  } else assertAmount(input.amount);
+  if (input.kind === "withdraw") {
+    const available = investmentValueAt(inv, input.date);
+    if (input.amount > available) fail(`O resgate é maior que o valor do investimento nessa data (${(available / 100).toFixed(2).replace(".", ",")}). Se ele rendeu, atualize o valor antes.`);
+  }
+  let txId: string | null = null;
+  let transactions = s.transactions;
+  if (input.kind !== "value" && input.accountId) {
+    if (!accountExists(s, input.accountId)) fail("Conta não encontrada.");
+    const deposit = input.kind === "deposit";
+    const tx: Transaction = {
+      id: uid(), kind: "transfer",
+      description: `${deposit ? "Aplicação" : "Resgate"}: ${inv.name}`,
+      amount: input.amount, date: input.date, dueDate: null, status: "paid", paidAt: input.date,
+      accountId: deposit ? input.accountId : null, toAccountId: deposit ? null : input.accountId,
+      cardId: null, invoice: null, categoryId: null, paymentMethod: "Transferência", notes: input.note.trim(), tags: ["investimento"],
+      installment: null, investmentId: inv.id, createdAt: now(),
+    };
+    txId = tx.id;
+    transactions = [...transactions, tx];
+  }
+  const entry: InvestmentEntry = { id: uid(), kind: input.kind, amount: input.amount, date: input.date, note: input.note.trim(), txId };
+  return { ...s, transactions, investments: s.investments.map((i) => (i.id === invId ? { ...i, entries: [...i.entries, entry] } : i)) };
+}
+
+/** Remove um movimento. A transferência criada junto também sai (os saldos das contas voltam). */
+export function deleteInvestmentEntry(s: AppState, invId: string, entryId: string): AppState {
+  const inv = investmentOf(s, invId);
+  const e = inv.entries.find((x) => x.id === entryId) ?? fail("Registro não encontrado.");
+  return {
+    ...s,
+    investments: s.investments.map((i) => (i.id === invId ? { ...i, entries: i.entries.filter((x) => x.id !== entryId) } : i)),
+    transactions: e.txId ? s.transactions.filter((t) => t.id !== e.txId) : s.transactions,
+  };
+}
+
+/** Exclui o investimento. Transferências que já aconteceram continuam nos lançamentos. */
+export function deleteInvestment(s: AppState, invId: string): AppState {
+  investmentOf(s, invId);
+  return { ...s, investments: s.investments.filter((i) => i.id !== invId) };
 }
 
 // ---------------------------------------------------------------- dívidas

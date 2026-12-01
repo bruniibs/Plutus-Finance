@@ -105,6 +105,15 @@ export function TxForm() {
       </Modal>
     );
   }
+  const investTx = editing ? state.transactions.find((t) => t.id === opts?.txId && t.investmentId) : undefined;
+  if (investTx) {
+    const inv = (state.investments ?? []).find((i) => i.id === investTx.investmentId);
+    return (
+      <Modal title={investTx.accountId ? "Aplicação em investimento" : "Resgate de investimento"} onClose={ui.closeTx}>
+        <p>Esta transferência foi criada {inv ? <>no investimento “{inv.name}”</> : "por um investimento que já foi excluído"}. Para corrigir, exclua o movimento {inv ? "no histórico do investimento (a transferência sai junto)" : "pela lista de lançamentos"} e registre de novo.</p>
+      </Modal>
+    );
+  }
   if (editingOther) {
     return (
       <Modal title="Lançamento automático" onClose={ui.closeTx}>

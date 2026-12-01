@@ -97,6 +97,8 @@ export interface Transaction {
   recurrence?: { id: string; date: ISODate } | null; // gerado por uma recorrência (id + data da ocorrência)
   importKey?: string | null; // impressão digital da linha importada (evita importar duas vezes)
   debtId?: string | null; // pagamento de uma dívida (abate o saldo devedor quando pago)
+  /** Aplicação/resgate de um investimento (transferência com um dos lados sendo o investimento). */
+  investmentId?: string | null;
   /** Dividido em categorias (2+ partes que somam `amount`). `categoryId` fica sendo a da maior parte. */
   splits?: Split[] | null;
   createdAt: string;
@@ -223,6 +225,39 @@ export interface Debt {
   createdAt: ISODate;
 }
 
+export type InvestmentKind = "renda_fixa" | "tesouro" | "acoes" | "fiis" | "fundos" | "cripto" | "previdencia" | "outro";
+
+/**
+ * Movimento de um investimento:
+ * - deposit:  aplicação (soma ao valor)
+ * - withdraw: resgate (tira do valor)
+ * - value:    "hoje vale X" — o valor de mercado informado pela pessoa (substitui a estimativa)
+ */
+export interface InvestmentEntry {
+  id: string;
+  kind: "deposit" | "withdraw" | "value";
+  amount: Cents;
+  date: ISODate;
+  note: string;
+  txId: string | null; // transferência real criada junto (aplicação saindo de uma conta / resgate voltando)
+}
+
+/**
+ * Investimento. Valor atual = último valor informado + aplicações − resgates feitos depois dele.
+ * Aplicado = aplicações − resgates. Rendimento = valor atual − aplicado.
+ */
+export interface Investment {
+  id: string;
+  name: string;
+  kind: InvestmentKind;
+  institution: string;
+  maturity: ISODate | null; // vencimento (CDB, Tesouro…)
+  notes: string;
+  entries: InvestmentEntry[];
+  archived: boolean;
+  createdAt: ISODate;
+}
+
 /** Como ler um CSV/planilha de um banco (lembrado pelo cabeçalho do arquivo). */
 export interface ImportProfile {
   date: number;
@@ -246,7 +281,8 @@ export type WidgetId =
   | "subscriptions"
   | "budgets"
   | "goals"
-  | "debts";
+  | "debts"
+  | "investments";
 
 export interface Settings {
   theme: "light" | "dark" | "system";
@@ -270,5 +306,6 @@ export interface AppState {
   budgets: Budget[];
   goals: Goal[];
   debts: Debt[];
+  investments: Investment[];
   settings: Settings;
 }

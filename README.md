@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.16)
+## O que tem nesta versão (v0.17)
+
+- **Investimentos** (v0.17): CDB, Tesouro, ações, FIIs, fundos, cripto, previdência. Você registra aplicações, resgates e, de tempos em tempos, quanto vale ("hoje vale X"); o Plutus mostra valor atual, total aplicado, rendimento (R$ e %), gráfico do valor e a divisão da carteira por tipo, e avisa quando o valor está há mais de 45 dias sem atualizar. Aplicar a partir de uma conta tira o dinheiro dela sem contar como despesa; o valor dos investimentos entra no patrimônio. Widget no painel.
 
 - **Esqueci minha senha** (v0.16): na tela de login, o Plutus manda um código de 8 letras/números pelo Telegram vinculado (vale 15 min, uso único, só o hash fica guardado). Com ele você cria uma senha nova, entra na hora e os outros aparelhos são desconectados. Tentativas erradas são limitadas; a resposta não revela quais e-mails têm conta. Sem o bot configurado, o link não aparece.
 
@@ -166,12 +168,13 @@ Tudo em `src/domain/` — funções puras, sem React, cobertas por testes.
 | Pagamento de fatura não é despesa (as compras já são) | `ledger.ts` |
 | Receita futura nunca entra no disponível | `cashflow.ts` |
 | Importação: impressão digital por linha (destino+data+valor+descrição+FITID+ordem), pois o FITID pode se repetir | `importers/plan.ts` |
-| Patrimônio = contas (todas) − dívida de cartão no fim do mês | `reports.ts` |
 | Meta: guardado = inicial + aportes − retiradas; aporte de outra conta vira transferência; excluir desfaz | `goals.ts` |
 | Calendário: evento no dia em que o dinheiro se move; compra no cartão é informativa (sai na fatura) | `calendar.ts` |
 | Orçamento: gasto = pago + cartão (mês da fatura) − estornos; previsto separado | `budget.ts` |
 | Recorrência: ocorrência = (regra, data); gerar de novo nunca duplica; excluída não volta | `recurrence.ts` |
 | Lançamento dividido: partes somam o total; cada parte conta na sua categoria; parcelas/estornos na mesma proporção (centavos exatos) | `splits.ts` |
+| Investimento: valor = último valor informado ± aplicações/resgates depois dele; rendimento = valor + resgates − aplicações | `investments.ts` |
+| Patrimônio = contas + investimentos − dívida de cartão | `reports.ts` |
 | Dívida: saldo = último valor conhecido + juros mensais − pagamentos pagos (lançamentos ligados ou da recorrência da parcela) | `debts.ts` |
 | Plano de quitação: orçamento mensal constante; parcela de dívida quitada reforça a próxima | `debts.ts` |
 

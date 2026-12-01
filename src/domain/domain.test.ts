@@ -23,7 +23,7 @@ const tx = (over: Partial<Transaction>): Transaction => ({
   paymentMethod: "", notes: "", tags: [], installment: null, createdAt: "", ...over,
 });
 const state = (over: Partial<AppState>): AppState => ({
-  schemaVersion: 1, isDemo: false, accounts: [], cards: [], categories: [], transactions: [], recurrences: [], budgets: [], goals: [], debts: [],
+  schemaVersion: 1, isDemo: false, accounts: [], cards: [], categories: [], transactions: [], recurrences: [], budgets: [], goals: [], debts: [], investments: [],
   settings: { theme: "light", palette: "classico", accent: "azul", widgets: [], hideValues: false, userName: "" }, ...over,
 });
 

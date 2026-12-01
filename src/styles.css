@@ -892,3 +892,19 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .inbox-item .btn-row { margin-top: 2px; }
 .tg-code { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; }
 .tg-code code { font-size: 16px; font-weight: 700; letter-spacing: .04em; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); user-select: all; }
+
+/* investimentos */
+.t-warn { color: var(--warn); }
+.inv-cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .inv-cols { grid-template-columns: minmax(0, 1fr); } }
+.inv-gain { display: inline-flex; align-items: baseline; gap: 2px; flex-wrap: wrap; }
+.inv-gain small { color: inherit; opacity: .85; font-weight: 600; }
+.inv-gain.sm { font-size: 13px; }
+.inv-end { display: grid; justify-items: end; gap: 2px; }
+.inv-bar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--surface-2); margin: 12px 0 8px; }
+.inv-bar i { display: block; height: 100%; }
+.inv-bar i + i { box-shadow: -2px 0 0 var(--surface); }
+.inv-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--ink-2); }
+.inv-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.inv-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.inv-legend small { color: var(--ink-3); }

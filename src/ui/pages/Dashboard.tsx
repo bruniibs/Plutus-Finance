@@ -5,6 +5,7 @@ import { monthlyEquivalent, nextOccurrence } from "../../domain/recurrence";
 import { BUDGET_STATUS_LABEL, budgetRows } from "../../domain/budget";
 import { GOAL_PACE_LABEL, goalProgress } from "../../domain/goals";
 import { debtStatus, nextInstallment } from "../../domain/debts";
+import { portfolio } from "../../domain/investments";
 import { addDays, addMonthsToKey, formatDate, formatMonth, monthKey, relativeDay } from "../../domain/dates";
 import { projectCashflow } from "../../domain/cashflow";
 import { availableTotal, balancesById, expensesByCategory, monthTotals, monthlyEvolution } from "../../domain/ledger";
@@ -47,6 +48,7 @@ export function Dashboard() {
     budgets: <BudgetsWidget />,
     goals: <GoalsWidget />,
     debts: <DebtsWidget />,
+    investments: <InvestmentsWidget />,
   };
 
   const move = (i: number, dir: -1 | 1) => run((s) => {
@@ -352,6 +354,30 @@ function BudgetsWidget() {
             </div>
           ))}
           {rows.length > 5 && <p className="hint">+ {rows.length - 5} categorias</p>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function InvestmentsWidget() {
+  const { state, today } = useApp();
+  const pf = portfolio(state.investments ?? [], today);
+  return (
+    <Panel title="Investimentos" action={<Button onClick={() => go("investimentos")} icon={<LuArrowRight />}>Abrir</Button>}>
+      {pf.rows.length === 0 ? <Empty title="Nenhum investimento cadastrado" action={<Button variant="soft" onClick={() => go("investimentos")}>Cadastrar investimento</Button>} /> : (
+        <div>
+          <div className="mini-kpis">
+            <div><small>Valor total</small><Money cents={pf.value} /></div>
+            <div><small>Rendimento</small><span><Money cents={pf.gain} sign tone="auto" />{pf.gainPct != null && <small> · {(pf.gainPct * 100).toFixed(1).replace(".", ",")}%</small>}</span></div>
+          </div>
+          <div className="inv-bar" role="img" aria-label={pf.slices.map((s) => `${s.label} ${Math.round(s.share * 100)}%`).join(", ")}>
+            {pf.slices.map((s) => <i key={s.kind} style={{ width: `${s.share * 100}%`, background: s.color }} />)}
+          </div>
+          <ul className="inv-legend">
+            {pf.slices.map((s) => <li key={s.kind}><i style={{ background: s.color }} />{s.label} <small>{Math.round(s.share * 100)}%</small></li>)}
+          </ul>
+          {pf.stale > 0 && <p className="hint">{pf.stale === 1 ? "1 investimento está" : `${pf.stale} investimentos estão`} sem o valor atualizado há mais de 45 dias.</p>}
         </div>
       )}
     </Panel>

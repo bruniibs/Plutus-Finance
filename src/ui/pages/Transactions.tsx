@@ -49,10 +49,11 @@ export function TxRow({ t, state, today, compact }: { t: Transaction; state: App
   const card = state.cards.find((c) => c.id === t.cardId);
   const st = effectiveStatus(t, today);
   const neutral = t.kind === "transfer" || t.kind === "card_payment";
-  const icon = neutral ? (t.kind === "transfer" ? "repeat" : "card") : cat?.icon ?? (t.kind === "income" ? "plus" : "tag");
+  const icon = neutral ? (t.investmentId ? "trending-up" : t.kind === "transfer" ? "repeat" : "card") : cat?.icon ?? (t.kind === "income" ? "plus" : "tag");
   const color = neutral ? "#8a90a8" : cat?.color ?? "#9aa0b4";
 
-  const where = t.kind === "transfer" ? `${acc?.name ?? "?"} → ${to?.name ?? "?"}`
+  const invName = t.investmentId ? (state.investments ?? []).find((i) => i.id === t.investmentId)?.name ?? "Investimento" : "";
+  const where = t.kind === "transfer" ? `${acc?.name ?? invName ?? "?"} → ${to?.name ?? (invName || "?")}`
     : t.kind === "card_payment" ? `${acc?.name ?? "?"} → ${card?.nickname || card?.name}`
     : card ? `${card.nickname || card.name} · fatura ${formatMonthShort(t.invoice!)}`
     : acc?.name ?? "";
@@ -76,7 +77,7 @@ export function TxRow({ t, state, today, compact }: { t: Transaction; state: App
       <button className="row-main as-btn" onClick={() => ui.openTx({ txId: t.id })}>
         <strong>{t.description}{t.installment && <span className="inst"> {t.installment.number}/{t.installment.total}</span>}{t.recurrence && <LuRepeat className="rec-ic" aria-label="recorrente" />}</strong>
         <small>
-          {neutral ? (t.kind === "transfer" ? "Transferência" : "Pagamento de fatura") : isSplit(t) ? <span className="split-label" title={splitTitle(state, t)}><LuSplit aria-label="dividido" /> {splitNames(state, t)}</span> : parent ? `${parent.name} › ${cat!.name}` : cat?.name ?? "Sem categoria"}
+          {neutral ? (t.investmentId ? (t.accountId ? "Aplicação em investimento" : "Resgate de investimento") : t.kind === "transfer" ? "Transferência" : "Pagamento de fatura") : isSplit(t) ? <span className="split-label" title={splitTitle(state, t)}><LuSplit aria-label="dividido" /> {splitNames(state, t)}</span> : parent ? `${parent.name} › ${cat!.name}` : cat?.name ?? "Sem categoria"}
           {" · "}{where}
           {compact ? ` · ${formatDate(t.date)}` : ""}
           {t.tags.length > 0 && <span className="tags">{t.tags.map((g) => <i key={g}>#{g}</i>)}</span>}

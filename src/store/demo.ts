@@ -9,7 +9,7 @@ import { addMonthsToKey, clampDay, monthKey, parseMonth } from "../domain/dates"
 import { summarizeInvoice } from "../domain/invoices";
 import { emptyState, uid } from "./defaults";
 import { syncRecurrences } from "../domain/recurrence";
-import { addGoalEntry, registerDebtPayment, saveDebt, saveGoal, type DebtInput, type GoalInput, payInvoice, setBudget, saveAccount, saveCard, saveCardPurchase, saveRecurrence, saveTransaction, type RecurrenceInput, type TxInput } from "./actions";
+import { addGoalEntry, addInvestmentEntry, registerDebtPayment, saveDebt, saveGoal, saveInvestment, type DebtInput, type GoalInput, type InvestmentInput, payInvoice, setBudget, saveAccount, saveCard, saveCardPurchase, saveRecurrence, saveTransaction, type RecurrenceInput, type TxInput } from "./actions";
 
 export function buildDemo(today: ISODate): AppState {
   let s = emptyState();
@@ -109,6 +109,27 @@ export function buildDemo(today: ISODate): AppState {
   debt({ name: "Parcelamento da fatura", creditor: "Lis", kind: "cartao", balance: 180000, balanceDate: dayIn(addMonthsToKey(curKey, -2), 1), monthlyRate: 8.9, installment: 30000, dueDay: 2, color: "#2f3a56", icon: "card", notes: "Fatura de agosto parcelada no app" });
   const mom = debt({ name: "Dinheiro da mãe", creditor: "Mãe", kind: "pessoa", originalAmount: 200000, balance: 200000, balanceDate: d0(1), color: "#ec6b8f", icon: "hand-coins", notes: "Sem pressa, sem juros" });
   for (const [k, amount] of [[-3, 30000], [-1, 20000]] as const) s = registerDebtPayment(s, mom, { amount, date: dayIn(addMonthsToKey(curKey, k), 20), accountId: main, note: "" }, today);
+
+  // Investimentos: valor informado todo mês (o de ações está desatualizado de propósito)
+  const invest = (input: Omit<InvestmentInput, "notes" | "maturity"> & Partial<InvestmentInput>, monthly: { rate: number; deposit?: number; stopAt?: number }) => {
+    s = saveInvestment(s, { notes: "", maturity: null, ...input }, today);
+    const inv = s.investments[s.investments.length - 1];
+    let value = input.startAmount ?? 0;
+    for (let i = 1; i <= 5; i++) {
+      if (monthly.stopAt != null && i > monthly.stopAt) break;
+      const key = addMonthsToKey(first, i);
+      if (monthly.deposit && dayIn(key, 6) <= today) {
+        s = addInvestmentEntry(s, inv.id, { kind: "deposit", amount: monthly.deposit, date: dayIn(key, 6), note: "", accountId: i === 5 ? main : null });
+        value += monthly.deposit;
+      }
+      value = Math.round(value * (1 + monthly.rate * (i % 3 === 0 && monthly.rate > 0.02 ? -0.6 : 1)));
+      if (dayIn(key, 1) <= today) s = addInvestmentEntry(s, inv.id, { kind: "value", amount: value, date: dayIn(key, 1), note: "", accountId: null });
+    }
+  };
+  invest({ name: "Tesouro Selic 2029", kind: "tesouro", institution: "Tesouro Direto", maturity: `${Number(curKey.slice(0, 4)) + 3}-03-01`, startAmount: 300000, startDate: d0(2) }, { rate: 0.0085, deposit: 15000 });
+  invest({ name: "CDB 110% do CDI", kind: "renda_fixa", institution: "Banco Aurora", startAmount: 150000, startDate: d0(3), notes: "Liquidez diária" }, { rate: 0.0095 });
+  invest({ name: "Carteira de ações", kind: "acoes", institution: "Corretora Horizonte", startAmount: 80000, startDate: d0(8) }, { rate: 0.035, stopAt: 3 });
+  invest({ name: "Carteira de FIIs", kind: "fiis", institution: "Corretora Horizonte", startAmount: 50000, startDate: d0(9) }, { rate: 0.008, deposit: 5000 });
 
   // Orçamentos de exemplo: valem do primeiro mês até o próximo
   for (const [name, amount] of [["Alimentação", 55000], ["Transporte", 20000], ["Lazer", 25000], ["Compras", 30000], ["Assinaturas", 15000], ["Saúde", 15000], ["Tecnologia", 40000]] as const) {

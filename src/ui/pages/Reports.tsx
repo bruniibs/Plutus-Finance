@@ -101,8 +101,8 @@ export function Reports() {
     r("Origem", "Tipo", "Saídas", "Entradas");
     for (const s of d.sources) r(s.name, s.kind === "card" ? "Cartão" : "Conta", centsToInput(s.out), centsToInput(s.in));
     r("");
-    r("Patrimônio (fim do mês)", "Contas", "Dívida de cartão", "Patrimônio");
-    for (const w of d.worth) r(formatMonth(w.month), centsToInput(w.assets), centsToInput(w.cardDebt), centsToInput(w.net));
+    r("Patrimônio (fim do mês)", "Contas", "Investimentos", "Dívida de cartão", "Patrimônio");
+    for (const w of d.worth) r(formatMonth(w.month), centsToInput(w.assets), centsToInput(w.investments), centsToInput(w.cardDebt), centsToInput(w.net));
     return "﻿" + L.join("\n");
   };
   const copy = async () => { try { await navigator.clipboard.writeText(csv()); notify("Relatório copiado (CSV)."); } catch { notify("Não foi possível copiar aqui.", "error"); } };
