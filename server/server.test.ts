@@ -202,3 +202,10 @@ test("atrás de proxy, aceita a origem pública informada em X-Forwarded-Host", 
     assert.equal((await post({ "X-Forwarded-Host": "outro.site" })).status, 403);
   } finally { s2.close(); db2.close(); }
 });
+
+test("esqueci a senha sem bot configurado: avisa que não está ligado", async () => {
+  const res = await fetch(base + "/api/auth/forgot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "a@b.com" }) });
+  assert.equal(res.status, 503);
+  const h = await (await fetch(base + "/api/health")).json();
+  assert.equal(h.telegramReset, false);
+});

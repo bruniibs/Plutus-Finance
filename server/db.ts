@@ -71,6 +71,14 @@ const MIGRATIONS: string[][] = [
        received_at TEXT NOT NULL
      )`,
   ],
+  // v3: "esqueci minha senha" — código de uso único mandado pelo Telegram; só o hash fica guardado
+  [
+    `CREATE TABLE IF NOT EXISTS password_resets (
+       code_hash TEXT PRIMARY KEY,
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       expires_at TEXT NOT NULL
+     )`,
+  ],
 ];
 
 /** Aceita caminho de arquivo ("data/plutus.db"), ":memory:" ou URL do Turso ("libsql://…"). */

@@ -456,6 +456,13 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .auth-card .seg > button { flex: 1; justify-content: center; }
 .auth-card .btn.full { margin: 4px 0 0; }
 .auth-err { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--out); background: color-mix(in srgb, var(--out) 10%, var(--surface)); }
+.auth-ok { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--ink-2); background: var(--accent-soft); }
+.auth-note { margin: 0; font-size: 13px; color: var(--ink-3); text-align: center; }
+.auth-link { justify-self: center; border: 0; background: none; color: var(--accent); font-weight: 650; font-size: 14px; padding: 6px 8px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; }
+.auth-link:hover { text-decoration: underline; }
+.auth-link:disabled { opacity: .5; }
+.auth-links { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.code-in { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 20px !important; letter-spacing: .18em; text-transform: uppercase; }
 .auth .loading { animation: fade .6s ease-in-out infinite alternate; }
 .wake { display: flex; gap: 10px; align-items: flex-start; color: var(--ink-2); font-size: 15px !important; }
 .wake svg { flex: none; margin-top: 3px; color: var(--accent); }

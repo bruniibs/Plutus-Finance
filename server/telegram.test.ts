@@ -301,3 +301,49 @@ test("extração: modelo reserva inexistente não esconde o motivo real", async 
   const f = (async () => new Response("{}", { status: ++n <= 2 ? 503 : 404 })) as unknown as typeof fetch;
   await assert.rejects(extractTransaction({ apiKey: "k", model: "principal", fallbackModel: "nao-existe", retryDelayMs: 0, fetch: f }, { text: "x", state: s, today: "2026-11-30" }), /sobrecarregada/);
 });
+
+/* ---------- esqueci minha senha ---------- */
+
+test("esqueci a senha: código pelo Telegram, troca a senha, desconecta os outros e entra", async () => {
+  const chat = 501;
+  const c = await linkedUser(chat);
+  const email = `tg${n}@exemplo.com`;
+  const health = await client().call("GET", "/api/health");
+  assert.equal(health.body.telegramReset, true);
+
+  const anon = client();
+  assert.equal((await anon.call("POST", "/api/auth/forgot", { email })).status, 200);
+  const msg = lastSaid(chat);
+  const code = /: ([A-Z2-9]{8})/.exec(msg)?.[1];
+  assert.ok(code, msg);
+
+  // e-mail sem conta: mesma resposta, nada enviado
+  const before = sent.length;
+  assert.equal((await anon.call("POST", "/api/auth/forgot", { email: "ninguem@exemplo.com" })).status, 200);
+  assert.equal(sent.length, before);
+
+  assert.equal((await anon.call("POST", "/api/auth/reset", { email, code: "ERRADO12", next: "senha-nova-123" })).status, 400);
+  assert.equal((await anon.call("POST", "/api/auth/reset", { email, code, next: "curta" })).status, 400);
+  const ok = await anon.call("POST", "/api/auth/reset", { email, code: code!.toLowerCase().slice(0, 4) + "-" + code!.slice(4), next: "senha-nova-123" });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.email, email);
+  assert.equal((await anon.call("GET", "/api/auth/me")).status, 200); // já entrou
+  assert.equal((await c.call("GET", "/api/auth/me")).status, 401); // outro aparelho saiu
+  assert.match(lastSaid(chat), /redefinida/);
+
+  // código só vale uma vez; senha nova funciona, a antiga não
+  assert.equal((await anon.call("POST", "/api/auth/reset", { email, code, next: "outra-senha-123" })).status, 400);
+  assert.equal((await client().call("POST", "/api/auth/login", { email, password: "senha-forte" })).status, 401);
+  assert.equal((await client().call("POST", "/api/auth/login", { email, password: "senha-nova-123" })).status, 200);
+});
+
+test("esqueci a senha: código chutado é bloqueado depois de algumas tentativas", async () => {
+  const chat = 502;
+  await linkedUser(chat);
+  const email = `tg${n}@exemplo.com`;
+  const anon = client();
+  await anon.call("POST", "/api/auth/forgot", { email });
+  const code = /: ([A-Z2-9]{8})/.exec(lastSaid(chat))![1];
+  for (let i = 0; i < 5; i++) assert.equal((await anon.call("POST", "/api/auth/reset", { email, code: "AAAAAAA" + i, next: "senha-nova-123" })).status, 400);
+  assert.equal((await anon.call("POST", "/api/auth/reset", { email, code, next: "senha-nova-123" })).status, 429);
+});

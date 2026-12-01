@@ -5,7 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { DB } from "./db";
 import * as auth from "./auth";
 import { migrate } from "../src/store/migrate";
-import { createLinkCode, handleUpdate, listInbox, telegramStatus, webhookSecret, type TelegramConfig } from "./telegram";
+import { createLinkCode, createResetCode, handleUpdate, listInbox, RESET_MINUTES, telegramApi, telegramStatus, useResetCode, webhookSecret, type TelegramConfig } from "./telegram";
 
 export interface AppOptions {
   db: DB;
@@ -80,6 +80,8 @@ export function createApp(opts: AppOptions) {
   const maxBody = opts.maxBody ?? 25 * 1024 * 1024;
   const loginThrottle = new auth.Throttle(8); // por IP + e-mail
   const ipThrottle = new auth.Throttle(60); // por IP (várias contas, mesma rede)
+  const forgotThrottle = new auth.Throttle(5); // pedidos de código por IP e por e-mail
+  const resetThrottle = new auth.Throttle(5); // códigos errados por e-mail (o código morre antes de dar para chutar)
   const staticRoot = opts.staticDir ? resolve(opts.staticDir) : null;
 
   const cookie = (token: string, maxAgeSec: number) =>
@@ -126,7 +128,54 @@ export function createApp(opts: AppOptions) {
 
     switch (route) {
       case "GET /api/health":
-        return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode, version: BUILD });
+        return send(res, 200, { ok: true, inviteRequired: !!opts.inviteCode, telegramReset: !!opts.telegram, version: BUILD });
+
+      case "POST /api/auth/forgot": {
+        // Esqueci a senha: manda um código pelo Telegram vinculado à conta.
+        // A resposta é sempre a mesma, para não revelar quais e-mails têm conta.
+        if (!opts.telegram) throw new HttpError(503, "A recuperação pelo Telegram não está ligada neste servidor.");
+        const body = await readJson(req, 16 * 1024);
+        const email = auth.normalizeEmail(body.email);
+        if (!auth.validEmail(email)) throw new HttpError(400, "Informe um e-mail válido.");
+        const ip = clientIp(req);
+        if (forgotThrottle.blocked(ip) || forgotThrottle.blocked(email)) throw new HttpError(429, "Muitos pedidos. Espere alguns minutos e tente de novo.");
+        forgotThrottle.fail(ip);
+        forgotThrottle.fail(email);
+        const row = await auth.findUserByEmail(db, email);
+        const link = row ? await db.get<{ chat_id: string }>("SELECT chat_id FROM telegram_links WHERE user_id = ?", [row.id]) : undefined;
+        if (row && link) {
+          const { code } = await createResetCode(db, row.id);
+          await telegramApi(opts.telegram).say(link.chat_id,
+            `🔑 Código para redefinir sua senha do Plutus: ${code}\n\nVale por ${RESET_MINUTES} minutos. Se não foi você que pediu, ignore esta mensagem — sua senha continua a mesma.`);
+        }
+        return send(res, 200, { ok: true });
+      }
+
+      case "POST /api/auth/reset": {
+        const body = await readJson(req, 16 * 1024);
+        const email = auth.normalizeEmail(body.email);
+        if (resetThrottle.blocked(email) || ipThrottle.blocked(clientIp(req)))
+          throw new HttpError(429, "Muitas tentativas. Peça um código novo daqui a alguns minutos.");
+        const pw = auth.passwordProblem(body.next);
+        if (pw) throw new HttpError(400, pw);
+        const row = email ? await auth.findUserByEmail(db, email) : undefined;
+        const userId = row ? await useResetCode(db, row.id, typeof body.code === "string" ? body.code : "") : null;
+        if (!row || !userId) {
+          resetThrottle.fail(email);
+          ipThrottle.fail(clientIp(req));
+          throw new HttpError(400, "Código inválido ou expirado. Confira o que chegou no Telegram ou peça outro.");
+        }
+        resetThrottle.reset(email);
+        loginThrottle.reset(`${clientIp(req)}|${email}`);
+        await auth.setPassword(db, row.id, body.next);
+        await db.run("DELETE FROM sessions WHERE user_id = ?", [row.id]); // desconecta todos os aparelhos
+        const token = await auth.createSession(db, row.id);
+        if (opts.telegram) {
+          const link = await db.get<{ chat_id: string }>("SELECT chat_id FROM telegram_links WHERE user_id = ?", [row.id]);
+          if (link) void telegramApi(opts.telegram).say(link.chat_id, "✅ Sua senha do Plutus foi redefinida. Os outros aparelhos foram desconectados.");
+        }
+        return send(res, 200, { user: auth.publicUser(row) }, { "Set-Cookie": sessionCookie(token) });
+      }
 
       case "POST /api/auth/register": {
         const body = await readJson(req, 16 * 1024);
@@ -205,6 +254,7 @@ export function createApp(opts: AppOptions) {
           { sql: "DELETE FROM inbox WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM telegram_links WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM telegram_codes WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM password_resets WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM states WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM users WHERE id = ?", args: [user.id] },
         ]);

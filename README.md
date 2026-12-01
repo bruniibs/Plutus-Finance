@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.15)
+## O que tem nesta versão (v0.16)
+
+- **Esqueci minha senha** (v0.16): na tela de login, o Plutus manda um código de 8 letras/números pelo Telegram vinculado (vale 15 min, uso único, só o hash fica guardado). Com ele você cria uma senha nova, entra na hora e os outros aparelhos são desconectados. Tentativas erradas são limitadas; a resposta não revela quais e-mails têm conta. Sem o bot configurado, o link não aparece.
 
 - **Bot mais resistente** (v0.15): quando o Gemini está sobrecarregado (erro 503), o bot espera e tenta de novo e depois usa um modelo reserva (`GEMINI_FALLBACK_MODEL`, padrão `gemini-3.5-flash-lite`). Se tudo falhar, avisa que a IA do Google está sobrecarregada.
 

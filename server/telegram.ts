@@ -86,6 +86,31 @@ async function useLinkCode(db: DB, code: string, chatId: string, now = new Date(
   return true;
 }
 
+/* ---------- esqueci minha senha ---------- */
+
+export const RESET_MINUTES = 15;
+
+/** Código de uso único para redefinir a senha (substitui um pedido anterior). Só o hash fica guardado. */
+export async function createResetCode(db: DB, userId: string, now = new Date()) {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const code = Array.from(randomBytes(8), (b) => alphabet[b % alphabet.length]).join("");
+  await db.batch([
+    { sql: "DELETE FROM password_resets WHERE user_id = ? OR expires_at <= ?", args: [userId, now.toISOString()] },
+    { sql: "INSERT INTO password_resets (code_hash, user_id, expires_at) VALUES (?, ?, ?)", args: [sha256(code), userId, new Date(now.getTime() + RESET_MINUTES * 60_000).toISOString()] },
+  ]);
+  return { code };
+}
+
+/** Confere e gasta o código (aceita minúsculas, espaços e hífens). Devolve o id do usuário ou null. */
+export async function useResetCode(db: DB, userId: string, code: string, now = new Date()): Promise<string | null> {
+  const clean = code.replace(/[\s-]/g, "").toUpperCase();
+  if (!clean) return null;
+  const row = await db.get<{ user_id: string }>("SELECT user_id FROM password_resets WHERE code_hash = ? AND user_id = ? AND expires_at > ?", [sha256(clean), userId, now.toISOString()]);
+  if (!row) return null;
+  await db.run("DELETE FROM password_resets WHERE user_id = ?", [userId]);
+  return row.user_id;
+}
+
 export async function telegramStatus(db: DB, userId: string) {
   return !!(await db.get("SELECT 1 AS x FROM telegram_links WHERE user_id = ?", [userId]));
 }
