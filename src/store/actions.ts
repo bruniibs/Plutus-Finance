@@ -13,6 +13,7 @@ import { findInstallmentGroup, type ImportRow, type ImportTarget } from "../doma
 import { accountEffect as accountEffectOf } from "../domain/ledger";
 import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
 import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
+import { splitInstallments } from "../domain/money";
 import { uid } from "./defaults";
 import { inboxKey, type InboxItem } from "../domain/inbox";
 import { cleanAttachments, type AttachmentMeta } from "../domain/attachments";
@@ -947,6 +948,15 @@ export function applyImport(s: AppState, target: ImportTarget, rows: ImportRow[]
       const invoice = r.invoice ?? invoiceForPurchase(card, r.date);
       if (r.action === "refund") {
         add({ kind: "refund", description: label, amount, date: r.date, status: "paid", accountId: null, cardId: card.id, invoice, categoryId: r.categoryId, importKey: r.key });
+      } else if (r.action === "purchase" && r.installment && r.installmentFromTotal) {
+        // valor total da compra: divide em parcelas como uma compra lançada no app (centavos extras na 1ª)
+        const groupId = uid();
+        splitInstallments(amount, r.installment.total).forEach((part, i) => {
+          add({ kind: "expense", description: label, amount: part, date: r.date, status: "paid", accountId: null, cardId: card.id, invoice: addMonthsToKey(invoice, i),
+            categoryId: r.categoryId, importKey: i === 0 ? r.key : null, paymentMethod: "Crédito",
+            installment: { groupId, number: i + 1, total: r.installment!.total, purchaseTotal: amount } });
+          if (i > 0) created--; // conta como uma compra só
+        });
       } else if (r.action === "purchase" && r.installment) {
         const { number, total } = r.installment;
         const group = findInstallmentGroup(next, card.id, label, amount, total);

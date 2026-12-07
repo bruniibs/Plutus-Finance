@@ -41,6 +41,13 @@ const AMOUNT_H = /^(valor|amount|valor \(r\$\)|valor r\$|transaction_net_amount|
 const DEBIT_H = /^(debito|saida|saidas|valor debito|debit)$/;
 const CREDIT_H = /^(credito|entrada|entradas|valor credito|credit)$/;
 const ORIGIN_H = /^(origem|tipo de conta|conta ou cartao|meio de pagamento|produto)$/;
+const INSTALLMENTS_H = /^(quantidade de parcelas|qtd.? (de )?parcelas|numero de parcelas|n de parcelas|total de parcelas|parcelas)$/;
+
+/** "10" → 10 parcelas; 0, 1, vazio ou absurdo → à vista (null). */
+export function installmentsOf(raw: string): number | null {
+  const n = Number(raw.replace(/x$/i, "").trim());
+  return Number.isInteger(n) && n >= 2 && n <= 48 ? n : null;
+}
 
 /** "Conta" / "Cartão" / "Cartão de crédito" → de onde veio a linha (null = não dá para saber). */
 export function originOf(raw: string): "account" | "card" | null {
@@ -99,6 +106,7 @@ export function guessProfile(grid: Grid, headerRow: number): ImportProfile {
     debit: debit >= 0 ? debit : null, credit: credit >= 0 ? credit : null,
     dateFormat, positiveIsExpense,
     origin: origin >= 0 ? origin : null,
+    installments: (() => { const i = find(INSTALLMENTS_H); return i >= 0 ? i : null; })(),
   };
 }
 
@@ -149,6 +157,7 @@ export interface GridRow {
   description: string;
   amount: Cents; // com sinal: negativo = saída
   origin: "account" | "card" | null; // conta ou cartão, quando o arquivo diz
+  installments: number | null; // compra parcelada: o valor é o total, dividido nesta quantidade
 }
 
 export interface GridParseResult {
@@ -176,7 +185,8 @@ export function rowsFromGrid(grid: Grid, headerRow: number, p: ImportProfile): G
     const description = [...new Set(parts)].join(" - ").replace(/\s+/g, " ").trim();
     if (/^saldo\b/.test(norm(description))) { skipped.push({ line, reason: "linha de saldo" }); return; }
     if (amount === 0) { skipped.push({ line, reason: "valor zero" }); return; }
-    rows.push({ line, date, description: description || "(sem descrição)", amount, origin: p.origin != null ? originOf(r[p.origin] ?? "") : null });
+    rows.push({ line, date, description: description || "(sem descrição)", amount, origin: p.origin != null ? originOf(r[p.origin] ?? "") : null,
+      installments: p.installments != null ? installmentsOf(r[p.installments] ?? "") : null });
   });
   return { rows, skipped };
 }

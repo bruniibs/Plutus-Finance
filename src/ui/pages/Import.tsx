@@ -59,7 +59,7 @@ export function Import() {
       const st = loaded.statements[loaded.index];
       return st.transactions.map((t, i) => ({ line: i + 1, date: t.date, description: t.memo || t.name || t.type, amount: t.amount, fitid: t.fitid }));
     }
-    return rowsFromGrid(loaded.grid, loaded.header, loaded.profile).rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount, origin: r.origin }));
+    return rowsFromGrid(loaded.grid, loaded.header, loaded.profile).rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount, origin: r.origin, installments: r.installments }));
   }, [loaded]);
 
   const plan = (t: ImportTarget | null, src = source) => setRows(t && src.length ? buildPlan(state, t, src) : null);
@@ -100,7 +100,7 @@ export function Import() {
     const saved = state.settings.importProfiles?.[signature];
     const guess = guessProfile(grid, header);
     // formato lembrado de antes desta versão não tinha a coluna de origem: completa com o palpite
-    const profile = saved ? { ...saved, origin: saved.origin !== undefined ? saved.origin : guess.origin } : guess;
+    const profile = saved ? { ...saved, origin: saved.origin !== undefined ? saved.origin : guess.origin, installments: saved.installments !== undefined ? saved.installments : guess.installments } : guess;
     setLoaded({ kind: "grid", name, grid, header, profile, signature, known: !!saved });
     const t: ImportTarget | null = accounts[0] ? { kind: "account", accountId: accounts[0].id } : null;
     setTarget(t);
@@ -295,7 +295,7 @@ export function Import() {
                       <td className="nowrap">{formatDate(r.date).slice(0, 5)}<small className="yr">/{r.date.slice(2, 4)}</small></td>
                       <td className="imp-desc">
                         <input value={r.label} onChange={(e) => setRow(r.id, { label: e.target.value })} aria-label="Descrição" />
-                        <small>{r.label !== r.description && r.description}{r.installment && <Badge tone="accent">parcela {r.installment.number}/{r.installment.total}</Badge>}</small>
+                        <small>{r.label !== r.description && r.description}{r.installment && <Badge tone="accent">{r.installmentFromTotal ? `em ${r.installment.total}x (valor total)` : `parcela ${r.installment.number}/${r.installment.total}`}</Badge>}</small>
                         {r.reason && <small className={`imp-reason ${r.state}`}>{r.reason}</small>}
                       </td>
                       <td className="num"><Money cents={r.amount} tone={r.amount > 0 ? "in" : "out"} sign /></td>
@@ -391,6 +391,7 @@ function ColumnMapper({ loaded, onChange, onDone, canContinue }: { loaded: Extra
             <>{sel("Débito (saídas)", profile.debit, (v) => set({ debit: v }), true)}{sel("Crédito (entradas)", profile.credit, (v) => set({ credit: v }), true)}</>
           ) : sel("Valor", profile.amount, (v) => set({ amount: v }))}
           {sel("Conta ou cartão (opcional)", profile.origin ?? null, (v) => set({ origin: v }), true)}
+          {sel("Quantidade de parcelas (opcional)", profile.installments ?? null, (v) => set({ installments: v }), true)}
           <Field label="Formato da data">{(id) => (
             <select id={id} value={profile.dateFormat} onChange={(e) => set({ dateFormat: e.target.value as ImportProfile["dateFormat"] })}>
               <option value="dmy">DD/MM/AAAA</option><option value="ymd">AAAA-MM-DD</option><option value="mdy">MM/DD/AAAA</option>

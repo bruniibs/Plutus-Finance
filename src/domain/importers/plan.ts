@@ -35,6 +35,8 @@ export interface ImportRow {
   reason: string | null;
   categoryId: string | null;
   installment: { number: number; total: number } | null;
+  /** O valor da linha é o TOTAL da compra, a ser dividido em installment.total parcelas (não o valor de uma parcela). */
+  installmentFromTotal?: boolean;
   toAccountId: string | null; // transferência
   cardId: string | null; // pagamento de fatura (extrato de conta)
   invoice: MonthKey | null; // fatura do item (extrato de cartão) ou paga (extrato de conta)
@@ -51,6 +53,8 @@ export interface SourceRow {
   fitid?: string;
   /** O arquivo diz se a linha é da conta ou do cartão (planilhas que juntam os dois). */
   origin?: "account" | "card" | null;
+  /** O arquivo diz em quantas parcelas foi a compra, e o valor é o total. */
+  installments?: number | null;
 }
 
 export const normText = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -183,6 +187,10 @@ export function buildPlan(state: AppState, target: ImportTarget, source: SourceR
       if (s.amount < 0) {
         row.action = "purchase";
         row.installment = parseInstallment(s.description);
+        if (!row.installment && s.installments && s.installments > 1 && Math.abs(s.amount) >= s.installments) {
+          row.installment = { number: 1, total: s.installments };
+          row.installmentFromTotal = true;
+        }
         if (PREVIOUS_BALANCE.test(d)) { row.action = "skip"; row.include = false; row.state = "ignored"; row.reason = "Saldo da fatura anterior — as compras dela já foram contadas."; }
       } else if (CARD_PAYMENT_IN_CARD.test(d)) {
         row.action = "skip"; row.include = false; row.state = "ignored";
@@ -226,7 +234,7 @@ export function buildPlan(state: AppState, target: ImportTarget, source: SourceR
     if (existingKeys.has(key)) { row.state = "imported"; row.include = false; row.reason = "Já importado antes."; return row; }
 
     // parcela de compra que já existe no Plutus?
-    if (card && row.installment) {
+    if (card && row.installment && !row.installmentFromTotal) {
       const g = findInstallmentGroup(state, card.id, row.label, Math.abs(s.amount), row.installment.total);
       if (g && g.some((t) => t.installment!.number === row.installment!.number)) {
         row.state = "imported"; row.include = false; row.reason = `Parcela ${row.installment.number}/${row.installment.total} já está no Plutus.`; return row;

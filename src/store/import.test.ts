@@ -201,3 +201,31 @@ test("CSV do Banco do Brasil (conta + cartão juntos, sinal duplicado): nada fic
   assert.equal(buildPlan(s, { kind: "account", accountId: "bb" }, src).filter((r) => r.include).length, 0);
   assert.equal(buildPlan(s, { kind: "card", cardId: "ouro", invoice: null }, src).filter((r) => r.include).length, 0);
 });
+
+test("CSV com quantidade de parcelas e valor total: cria as parcelas somando o total exato", () => {
+  const csv = [
+    "Descrição,Valor,Data,Quantidade de Parcelas,Número da Parcela,Descrição Complementar,Categoria,Sub-Categoria,Origem,Instituição",
+    "Loja Grande,--1000.01,05/10/2026,10,0,Visa 1234,Despesas Pessoais,Compras Diversas,Cartão,Banco do Brasil",
+    "Loja Pequena,--27.00,06/10/2026,0,0,Visa 1234,Despesas Pessoais,Compras Diversas,Cartão,Banco do Brasil",
+  ].join("\n");
+  const g = parseCsv(csv);
+  const p = guessProfile(g, 0);
+  assert.equal(p.installments, 3); // "Quantidade de Parcelas", não "Número da Parcela"
+  const src = rowsFromGrid(g, 0, p).rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount, origin: r.origin, installments: r.installments }));
+  let s = base();
+  const plan = buildPlan(s, { kind: "card", cardId: "nu", invoice: null }, src);
+  assert.deepEqual(plan[0].installment, { number: 1, total: 10 });
+  assert.equal(plan[0].installmentFromTotal, true);
+  assert.equal(plan[1].installment, null);
+  const r = A.applyImport(s, { kind: "card", cardId: "nu", invoice: null }, plan, TODAY);
+  s = r.state;
+  assert.equal(r.created, 2); // duas compras
+  const parts = s.transactions.filter((t) => t.installment);
+  assert.equal(parts.length, 10);
+  assert.equal(parts.reduce((a, t) => a + t.amount, 0), 100001);
+  assert.deepEqual(parts.slice(0, 2).map((t) => t.amount), [10001, 10000]); // centavo extra na 1ª
+  assert.equal(new Set(parts.map((t) => t.invoice)).size, 10); // uma por fatura
+  assert.ok(parts.every((t) => t.installment!.purchaseTotal === 100001));
+  // reimportar não cria as parcelas de novo
+  assert.equal(buildPlan(s, { kind: "card", cardId: "nu", invoice: null }, src).filter((x) => x.include).length, 0);
+});

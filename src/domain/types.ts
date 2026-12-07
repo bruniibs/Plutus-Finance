@@ -274,6 +274,8 @@ export interface ImportProfile {
   positiveIsExpense: boolean; // ex.: CSV de cartão do Nubank (gasto vem positivo)
   /** Coluna que diz se a linha é da conta ou do cartão (arquivos que juntam os dois, ex.: exportação do BB). */
   origin?: number | null;
+  /** Coluna com a quantidade de parcelas de uma compra cujo valor é o TOTAL (ex.: exportação do BB). */
+  installments?: number | null;
 }
 
 export type WidgetId =
