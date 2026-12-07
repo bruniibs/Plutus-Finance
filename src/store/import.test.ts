@@ -162,3 +162,42 @@ test("CSV: separador, cabeçalho depois de resumo, débito/crédito, sinal inver
   assert.equal(parseMoneyCell("(12,00)"), -1200);
   assert.equal(parseMoneyCell("1234.5"), 123450);
 });
+
+test("CSV do Banco do Brasil (conta + cartão juntos, sinal duplicado): nada fica de fora e cada linha vai para o destino certo", () => {
+  // mesmo formato da exportação real; dados inventados
+  const bb = [
+    "Descrição,Valor,Data,Quantidade de Parcelas,Número da Parcela,Descrição Complementar,Categoria,Sub-Categoria,Origem,Instituição",
+    "Loja Online,--300.00,27/10/2026,0,0,Visa 1234,Despesas Pessoais,Compras Diversas,Cartão,Banco do Brasil",
+    "Assinatura App,--27.00,06/10/2026,0,0,Visa 1234,Despesas Pessoais,Compras Diversas,Cartão,Banco do Brasil",
+    "Pagamento de Fatura,--250.00,08/10/2026,0,0,,Fatura,Cartão de Crédito,Conta,Banco do Brasil",
+    "Pix Recebido,1000.00,05/10/2026,0,0,Empresa X,Receitas,Outros Rendimentos,Conta,Banco do Brasil",
+    "Pagamento Conta Telefone,--60.00,12/10/2026,0,0,Operadora,Comunicação,Telefonia e Internet,Conta,Banco do Brasil",
+    "Cobrança de IOF,--0.40,01/10/2026,0,0,IOF Saldo Devedor Conta,Tarifas e impostos,IOF,Conta,Banco do Brasil",
+  ].join("\r\n");
+  assert.equal(parseMoneyCell("--1241.94"), -124194);
+  assert.equal(parseMoneyCell("-0.40"), -40);
+  const g = parseCsv(bb);
+  const p = guessProfile(g, findHeader(g));
+  assert.equal(p.origin, 8);
+  const parsed = rowsFromGrid(g, 0, p);
+  assert.equal(parsed.skipped.length, 0);
+  assert.deepEqual(parsed.rows.map((r) => [r.amount, r.origin]), [[-30000, "card"], [-2700, "card"], [-25000, "account"], [100000, "account"], [-6000, "account"], [-40, "account"]]);
+
+  let s = base();
+  s = A.saveCard(s, { id: "ouro", name: "Ourocard", nickname: "", institution: "Banco do Brasil", brand: "Visa", limit: 200000, closingDay: 28, dueDay: 8, color: "", paymentAccountId: "bb", archived: false });
+  const src = parsed.rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount, origin: r.origin }));
+  const acc = buildPlan(s, { kind: "account", accountId: "bb" }, src);
+  assert.deepEqual(acc.map((r) => r.include ? r.action : "fora"), ["fora", "fora", "card_payment", "income", "expense", "expense"]);
+  assert.match(acc[0].reason!, /É do cartão/);
+  assert.equal(acc[2].cardId, "ouro"); // pagamento de fatura acha o cartão do BB
+  s = A.applyImport(s, { kind: "account", accountId: "bb" }, acc, TODAY).state;
+  assert.equal(balancesById(s).bb, 100000 - 25000 + 100000 - 6000 - 40);
+
+  const card = buildPlan(s, { kind: "card", cardId: "ouro", invoice: null }, src);
+  assert.deepEqual(card.map((r) => r.include ? r.action : "fora"), ["purchase", "purchase", "fora", "fora", "fora", "fora"]);
+  s = A.applyImport(s, { kind: "card", cardId: "ouro", invoice: null }, card, TODAY).state;
+  assert.equal(balancesById(s).bb, 168960); // compras no cartão não mexem na conta
+  // importar de novo não duplica nada
+  assert.equal(buildPlan(s, { kind: "account", accountId: "bb" }, src).filter((r) => r.include).length, 0);
+  assert.equal(buildPlan(s, { kind: "card", cardId: "ouro", invoice: null }, src).filter((r) => r.include).length, 0);
+});

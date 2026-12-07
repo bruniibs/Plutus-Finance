@@ -272,6 +272,8 @@ export interface ImportProfile {
   credit: number | null;
   dateFormat: "dmy" | "ymd" | "mdy";
   positiveIsExpense: boolean; // ex.: CSV de cartão do Nubank (gasto vem positivo)
+  /** Coluna que diz se a linha é da conta ou do cartão (arquivos que juntam os dois, ex.: exportação do BB). */
+  origin?: number | null;
 }
 
 export type WidgetId =

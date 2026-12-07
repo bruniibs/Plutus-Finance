@@ -40,6 +40,15 @@ const DESC_H = /(descri|historico|title|estabelecimento|lancamento$|transaction_
 const AMOUNT_H = /^(valor|amount|valor \(r\$\)|valor r\$|transaction_net_amount|net_amount|quantia|montante|valor da transacao)$/;
 const DEBIT_H = /^(debito|saida|saidas|valor debito|debit)$/;
 const CREDIT_H = /^(credito|entrada|entradas|valor credito|credit)$/;
+const ORIGIN_H = /^(origem|tipo de conta|conta ou cartao|meio de pagamento|produto)$/;
+
+/** "Conta" / "Cartão" / "Cartão de crédito" → de onde veio a linha (null = não dá para saber). */
+export function originOf(raw: string): "account" | "card" | null {
+  const v = norm(raw);
+  if (/^(cartao|cartao de credito|credito|card|credit card)$/.test(v)) return "card";
+  if (/^(conta|conta corrente|conta poupanca|poupanca|account)$/.test(v)) return "account";
+  return null;
+}
 
 /** Linha do cabeçalho: a primeira que tem algo parecido com "data" e com "valor"/"descrição". */
 export function findHeader(grid: Grid): number {
@@ -82,11 +91,14 @@ export function guessProfile(grid: Grid, headerRow: number): ImportProfile {
   const dateFormat: ImportProfile["dateFormat"] = samples.some((s) => /^\d{4}/.test(s)) ? "ymd" : "dmy";
   // cartão do Nubank em CSV: "date,title,amount" com gasto positivo
   const positiveIsExpense = h.includes("title") && h.includes("amount");
+  // coluna "Origem" com Conta/Cartão: só vale se a maior parte das linhas tiver um desses valores
+  const origin = h.findIndex((x, i) => ORIGIN_H.test(x) && data.filter((r) => originOf(r[i] ?? "")).length > data.length / 2);
   return {
     date: Math.max(0, date), description: Math.max(0, description), description2: second >= 0 && second !== date ? second : null,
     amount: amount >= 0 ? amount : debit >= 0 || credit >= 0 ? null : h.findIndex((_, i) => i !== date && i !== description && data.every((r) => parseMoneyCell(r[i] ?? "") != null)),
     debit: debit >= 0 ? debit : null, credit: credit >= 0 ? credit : null,
     dateFormat, positiveIsExpense,
+    origin: origin >= 0 ? origin : null,
   };
 }
 
@@ -100,7 +112,8 @@ export function parseMoneyCell(raw: string): Cents | null {
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1); }
   if (s.endsWith("-")) { neg = true; s = s.slice(0, -1); }
-  if (s.startsWith("-")) { neg = !neg; s = s.slice(1); }
+  // "-12,00" e também "--12,00" (alguns exportadores, como o do Banco do Brasil, duplicam o sinal)
+  if (s.startsWith("-")) { neg = !neg; s = s.replace(/^-+/, ""); }
   if (s.startsWith("+")) s = s.slice(1);
   const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
   if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
@@ -135,6 +148,7 @@ export interface GridRow {
   date: ISODate;
   description: string;
   amount: Cents; // com sinal: negativo = saída
+  origin: "account" | "card" | null; // conta ou cartão, quando o arquivo diz
 }
 
 export interface GridParseResult {
@@ -162,7 +176,7 @@ export function rowsFromGrid(grid: Grid, headerRow: number, p: ImportProfile): G
     const description = [...new Set(parts)].join(" - ").replace(/\s+/g, " ").trim();
     if (/^saldo\b/.test(norm(description))) { skipped.push({ line, reason: "linha de saldo" }); return; }
     if (amount === 0) { skipped.push({ line, reason: "valor zero" }); return; }
-    rows.push({ line, date, description: description || "(sem descrição)", amount });
+    rows.push({ line, date, description: description || "(sem descrição)", amount, origin: p.origin != null ? originOf(r[p.origin] ?? "") : null });
   });
   return { rows, skipped };
 }

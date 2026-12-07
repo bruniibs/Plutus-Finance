@@ -49,6 +49,8 @@ export interface SourceRow {
   description: string;
   amount: Cents;
   fitid?: string;
+  /** O arquivo diz se a linha é da conta ou do cartão (planilhas que juntam os dois). */
+  origin?: "account" | "card" | null;
 }
 
 export const normText = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -189,7 +191,14 @@ export function buildPlan(state: AppState, target: ImportTarget, source: SourceR
     } else {
       row.action = s.amount > 0 ? "income" : "expense";
       if (s.amount < 0 && CARD_PAYMENT_IN_BANK.test(d)) {
-        const c = state.cards.find((x) => institutionWords(`${x.institution} ${x.name} ${x.nickname}`).some((w) => d.includes(w))) ?? (state.cards.length === 1 ? state.cards[0] : undefined);
+        // qual cartão: o banco citado na descrição → o cartão pago por esta conta → o cartão do mesmo banco da conta → o único
+        const cards = state.cards.filter((x) => !x.archived);
+        const acc = state.accounts.find((a) => a.id === targetId);
+        const only = (l: Card[]) => (l.length === 1 ? l[0] : undefined);
+        const c = cards.find((x) => institutionWords(`${x.institution} ${x.name} ${x.nickname}`).some((w) => d.includes(w)))
+          ?? only(cards.filter((x) => x.paymentAccountId === targetId))
+          ?? (acc?.institution ? only(cards.filter((x) => x.institution && normText(x.institution) === normText(acc.institution))) : undefined)
+          ?? only(cards);
         row.action = "card_payment";
         row.cardId = c?.id ?? null;
         row.invoice = c ? invoicePaidOn(state, c, s.date) : null;
@@ -198,6 +207,15 @@ export function buildPlan(state: AppState, target: ImportTarget, source: SourceR
         const other = state.accounts.find((a) => a.id !== targetId && !a.archived && institutionWords(`${a.institution} ${a.name}`).some((w) => d.includes(w)));
         if (other) { row.action = "transfer"; row.toAccountId = other.id; row.reason = `Parece transferência para ${other.name}.`; }
       }
+    }
+
+    // arquivo que mistura conta e cartão: cada importação leva só o que é do destino escolhido
+    if (s.origin && s.origin !== target.kind) {
+      row.action = "skip"; row.include = false; row.state = "ignored";
+      row.reason = s.origin === "card"
+        ? "É do cartão — importe o arquivo de novo escolhendo o cartão como destino."
+        : "É da conta — importe o arquivo de novo escolhendo a conta como destino.";
+      return row;
     }
 
     if (row.action === "purchase" || row.action === "expense") row.categoryId = suggestCategory(state, s.description, "expense");

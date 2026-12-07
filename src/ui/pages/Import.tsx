@@ -59,7 +59,7 @@ export function Import() {
       const st = loaded.statements[loaded.index];
       return st.transactions.map((t, i) => ({ line: i + 1, date: t.date, description: t.memo || t.name || t.type, amount: t.amount, fitid: t.fitid }));
     }
-    return rowsFromGrid(loaded.grid, loaded.header, loaded.profile).rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount }));
+    return rowsFromGrid(loaded.grid, loaded.header, loaded.profile).rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount, origin: r.origin }));
   }, [loaded]);
 
   const plan = (t: ImportTarget | null, src = source) => setRows(t && src.length ? buildPlan(state, t, src) : null);
@@ -98,7 +98,9 @@ export function Import() {
     const header = findHeader(grid);
     const signature = headerSignature(grid, header);
     const saved = state.settings.importProfiles?.[signature];
-    const profile = saved ?? guessProfile(grid, header);
+    const guess = guessProfile(grid, header);
+    // formato lembrado de antes desta versão não tinha a coluna de origem: completa com o palpite
+    const profile = saved ? { ...saved, origin: saved.origin !== undefined ? saved.origin : guess.origin } : guess;
     setLoaded({ kind: "grid", name, grid, header, profile, signature, known: !!saved });
     const t: ImportTarget | null = accounts[0] ? { kind: "account", accountId: accounts[0].id } : null;
     setTarget(t);
@@ -362,6 +364,10 @@ function ColumnMapper({ loaded, onChange, onDone, canContinue }: { loaded: Extra
     )}</Field>
   );
   const twoCols = profile.amount == null;
+  const noValue = parsed.skipped.filter((s) => s.reason === "sem valor").length;
+  const firstNoValue = parsed.skipped.find((s) => s.reason === "sem valor");
+  const noValueSample = firstNoValue && profile.amount != null ? grid[firstNoValue.line - 1]?.[profile.amount] ?? "" : "";
+  const onlyIn = parsed.rows.length >= 5 && parsed.rows.every((r) => r.amount > 0);
   return (
     <Panel title="Quais colunas são o quê?" action={loaded.known ? <Badge tone="ok">Formato reconhecido</Badge> : undefined}>
       <div className="stackf">
@@ -384,6 +390,7 @@ function ColumnMapper({ loaded, onChange, onDone, canContinue }: { loaded: Extra
           {twoCols ? (
             <>{sel("Débito (saídas)", profile.debit, (v) => set({ debit: v }), true)}{sel("Crédito (entradas)", profile.credit, (v) => set({ credit: v }), true)}</>
           ) : sel("Valor", profile.amount, (v) => set({ amount: v }))}
+          {sel("Conta ou cartão (opcional)", profile.origin ?? null, (v) => set({ origin: v }), true)}
           <Field label="Formato da data">{(id) => (
             <select id={id} value={profile.dateFormat} onChange={(e) => set({ dateFormat: e.target.value as ImportProfile["dateFormat"] })}>
               <option value="dmy">DD/MM/AAAA</option><option value="ymd">AAAA-MM-DD</option><option value="mdy">MM/DD/AAAA</option>
@@ -400,6 +407,11 @@ function ColumnMapper({ loaded, onChange, onDone, canContinue }: { loaded: Extra
           </table>
         </div>
         <p className="hint">{parsed.rows.length} linhas lidas{parsed.skipped.length ? ` · ${parsed.skipped.length} ignoradas (${[...new Set(parsed.skipped.map((s) => s.reason))].join(", ")})` : ""}. Confira se as saídas estão negativas e as entradas positivas.</p>
+        {noValue > 0 && noValue >= Math.max(2, (parsed.rows.length + parsed.skipped.length) * 0.1) && (
+          <p className="auth-err" role="alert"><b>{noValue} linhas ficaram de fora porque o valor não foi entendido</b> (ex.: “{noValueSample}”). Confira se a coluna “Valor” está certa antes de continuar — senão esses lançamentos não entram.</p>
+        )}
+        {onlyIn && <p className="auth-err" role="alert">Todas as linhas lidas são <b>entradas</b> — nenhum gasto. Isso raramente está certo: confira a coluna de valor e o sinal.</p>}
+        {profile.origin != null && <p className="hint">Este arquivo junta conta e cartão. Na revisão, só entra o que for do destino escolhido; depois importe de novo escolhendo o outro.</p>}
         <div className="btn-row"><Button variant="primary" onClick={onDone} disabled={!canContinue || parsed.rows.length === 0}>Continuar para a revisão</Button></div>
       </div>
     </Panel>

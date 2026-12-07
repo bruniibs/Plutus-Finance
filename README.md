@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.19)
+## O que tem nesta versão (v0.19.1)
+
+- **Importação do Banco do Brasil corrigida** (v0.19.1): valores com sinal duplicado ("--12,00") eram descartados, então só as entradas entravam. Arquivos que juntam conta e cartão (coluna "Origem") agora separam: cada importação leva só o que é do destino escolhido. Pagamento de fatura acha o cartão pago por aquela conta. Aviso em destaque quando muitas linhas ficariam de fora ou quando só há entradas.
 
 - **Comprovantes** (v0.19): anexe a foto da nota/recibo (ou tire na hora pelo celular) ou um PDF ao lançamento. Fotos são reduzidas no aparelho (1600 px, JPEG) antes de subir. Foto ou PDF mandado ao bot do Telegram já vira comprovante do item. Os arquivos ficam numa tabela própria no servidor (não pesam no salvamento), só o dono abre, o tipo é conferido pelos bytes, limite de 5 MB por arquivo e 250 MB por conta; os que nenhum lançamento usa somem após 7 dias.
 
