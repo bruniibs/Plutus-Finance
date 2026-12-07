@@ -1,11 +1,13 @@
-import React, { useRef } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { LuChevronDown, LuChevronUp, LuCopy, LuDownload, LuEye, LuEyeOff, LuUpload } from "react-icons/lu";
 import type { Settings as S } from "../../domain/types";
 import { todayISO } from "../../domain/dates";
 import { ACCENTS, WIDGET_LABELS } from "../../store/defaults";
 import { migrate, useApp } from "../../store/store";
 import { useUI } from "../ui";
-import { Button, Field, IconButton, Panel, Segmented, Toggle } from "../components/kit";
+import { Button, Field, IconButton, Modal, Money, Panel, Segmented, Toggle } from "../components/kit";
+import * as A from "../../store/actions";
+import { balancesById } from "../../domain/ledger";
 import { downloadText, toCSV } from "../export";
 import { go } from "../router";
 import { AccountPanel } from "../components/AccountPanel";
@@ -18,6 +20,7 @@ import { TelegramPanel } from "../components/TelegramPanel";
 export function Settings() {
   const { state, run, replace, notify, startEmpty } = useApp();
   const ui = useUI();
+  const [clearing, setClearing] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const s = state.settings;
   const setS = (patch: Partial<S>) => run((st) => ({ ...st, settings: { ...st.settings, ...patch } }));
@@ -126,6 +129,15 @@ export function Settings() {
 
         <Panel title="Zona de cuidado" className="danger-zone">
           <div className="stackf">
+            {(
+              <div className="danger-item">
+                <div>
+                  <strong>Zerar movimentações</strong>
+                  <p className="hint">Apaga todos os lançamentos (gastos, receitas, compras no cartão, faturas, transferências) e mantém contas, cartões, categorias, orçamentos, recorrências, metas, dívidas e investimentos. Bom para recomeçar ou refazer uma importação.</p>
+                </div>
+                <Button variant="danger" onClick={() => setClearing(true)} disabled={state.transactions.length === 0}>Zerar movimentações</Button>
+              </div>
+            )}
             {state.isDemo && <p>Você está usando <b>dados de exemplo</b>. Quando quiser começar de verdade, apague tudo e comece do zero — suas categorias voltam ao padrão.</p>}
             <div className="btn-row">
               <Button variant="danger" onClick={async () => {
@@ -140,6 +152,60 @@ export function Settings() {
           </div>
         </Panel>
       </div>
+      {clearing && <ClearMovementsDialog onClose={() => setClearing(false)} onBackup={() => downloadText(`plutus-backup-${todayISO()}.json`, backup(), "application/json")} />}
     </div>
+  );
+}
+
+const BALANCE_OPTIONS: { value: A.BalanceChoice; label: string; hint: string }[] = [
+  { value: "initial", label: "Voltar ao saldo do cadastro", hint: "O saldo que você informou ao criar cada conta. Bom para refazer uma importação desde o começo." },
+  { value: "current", label: "Manter o saldo de hoje", hint: "Cada conta continua com o saldo atual, só sem o histórico. Bom para começar a anotar daqui para frente." },
+  { value: "zero", label: "Zerar os saldos", hint: "Todas as contas ficam com R$ 0,00." },
+];
+
+function ClearMovementsDialog({ onClose, onBackup }: { onClose: () => void; onBackup: () => void }) {
+  const { state, run, today } = useApp();
+  const [choice, setChoice] = useState<A.BalanceChoice>("initial");
+  const [typed, setTyped] = useState("");
+  const now = useMemo(() => balancesById(state), [state]);
+  const accounts = state.accounts.filter((a) => !a.archived);
+  const next = (id: string, initial: number) => (choice === "zero" ? 0 : choice === "current" ? now[id] ?? 0 : initial);
+  const ok = typed.trim().toUpperCase() === "ZERAR";
+  const confirm = () => {
+    if (!ok) return;
+    if (run((s) => A.clearMovements(s, choice, today), `${state.transactions.length} lançamentos apagados. Contas, cartões e categorias continuam.`, { undoable: true })) onClose();
+  };
+  return (
+    <Modal title="Zerar movimentações" onClose={onClose} footer={<>
+      <Button onClick={onClose}>Cancelar</Button>
+      <Button variant="danger" disabled={!ok} onClick={confirm}>Zerar movimentações</Button>
+    </>}>
+      <div className="stackf">
+        <p>Vão ser apagados <b>{state.transactions.length} lançamentos</b>: gastos, receitas, compras no cartão (e parcelas), pagamentos de fatura, transferências e comprovantes ligados a eles.</p>
+        <p className="hint">Continuam: contas, cartões, categorias, orçamentos, recorrências (recomeçam a partir de hoje), metas e investimentos (com o valor guardado de hoje) e dívidas (com o saldo devedor de hoje).</p>
+        <Field label="Saldo das contas depois de zerar">{() => (
+          <div className="choice-list" role="radiogroup" aria-label="Saldo das contas">
+            {BALANCE_OPTIONS.map((o) => (
+              <label key={o.value} className={`choice ${choice === o.value ? "on" : ""}`}>
+                <input type="radio" name="bal" checked={choice === o.value} onChange={() => setChoice(o.value)} />
+                <span><b>{o.label}</b><small>{o.hint}</small></span>
+              </label>
+            ))}
+          </div>
+        )}</Field>
+        {accounts.length > 0 && (
+          <table className="ftable compact">
+            <thead><tr><th>Conta</th><th className="num">Hoje</th><th className="num">Depois</th></tr></thead>
+            <tbody>{accounts.map((a) => (
+              <tr key={a.id}><td>{a.name}</td><td className="num"><Money cents={now[a.id] ?? 0} /></td><td className="num"><Money cents={next(a.id, a.initialBalance)} /></td></tr>
+            ))}</tbody>
+          </table>
+        )}
+        <div className="btn-row"><Button variant="soft" icon={<LuDownload />} onClick={onBackup}>Baixar backup antes (recomendado)</Button></div>
+        <Field label="Para confirmar, digite ZERAR" hint="Logo depois ainda dá para desfazer pelo aviso que aparece embaixo.">{(id) => (
+          <input id={id} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" onKeyDown={(e) => { if (e.key === "Enter") confirm(); }} placeholder="ZERAR" />
+        )}</Field>
+      </div>
+    </Modal>
   );
 }

@@ -904,6 +904,40 @@ export function deleteDebt(s: AppState, debtId: string, today: ISODate): AppStat
   return next;
 }
 
+// ---------------------------------------------------------------- zerar movimentações
+
+export type BalanceChoice = "initial" | "current" | "zero";
+
+/**
+ * "Começar do 0" sem perder os cadastros: apaga TODOS os lançamentos e mantém contas, cartões,
+ * categorias, orçamentos, recorrências, metas, dívidas e investimentos.
+ * - Saldo das contas: volta ao saldo inicial do cadastro, fica o de hoje ou vai a zero.
+ * - Dívidas: os pagamentos eram lançamentos; um ajuste com o saldo de hoje evita que a dívida "cresça".
+ * - Recorrências: recomeçam de hoje (as cobranças antigas não voltam).
+ * - Metas e investimentos: guardado/valor continuam; só perdem o vínculo com as transferências apagadas.
+ */
+export function clearMovements(s: AppState, balances: BalanceChoice, today: ISODate): AppState {
+  const accounts = s.accounts.map((a) => ({
+    ...a,
+    initialBalance: balances === "zero" ? 0 : balances === "current" ? s.transactions.reduce((b, t) => b + accountEffectOf(t, a.id), a.initialBalance) : a.initialBalance,
+  }));
+  const debts = s.debts.map((d) => {
+    if (d.archived) return d;
+    const st = debtStatus(s, d, today);
+    if (st.done && !d.adjustments.length) return d;
+    return { ...d, adjustments: [...d.adjustments.filter((a) => a.date !== today), { id: uid(), date: today, balance: Math.max(0, st.balance), note: "Saldo ao zerar as movimentações" }] };
+  });
+  return {
+    ...s,
+    accounts,
+    debts,
+    transactions: [],
+    recurrences: s.recurrences.map((r) => ({ ...r, since: r.since > today ? r.since : today, skipped: [] })),
+    goals: s.goals.map((g) => ({ ...g, entries: g.entries.map((e) => (e.txId ? { ...e, txId: null } : e)) })),
+    investments: (s.investments ?? []).map((i) => ({ ...i, entries: i.entries.map((e) => (e.txId ? { ...e, txId: null } : e)) })),
+  };
+}
+
 // ---------------------------------------------------------------- importação
 
 /**

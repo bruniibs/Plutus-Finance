@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.19.1)
+## O que tem nesta versão (v0.20)
+
+- **Zerar movimentações** (v0.20, Configurações → Zona de cuidado): apaga todos os lançamentos e mantém contas, cartões, categorias, orçamentos, recorrências (recomeçam de hoje), metas e investimentos (com o valor de hoje) e dívidas (um ajuste guarda o saldo devedor de hoje). Você escolhe o saldo das contas depois: o do cadastro, o de hoje ou zero. Pede para digitar ZERAR e dá para desfazer logo em seguida.
 
 - **Importação do Banco do Brasil corrigida** (v0.19.1): valores com sinal duplicado ("--12,00") eram descartados, então só as entradas entravam. Arquivos que juntam conta e cartão (coluna "Origem") agora separam: cada importação leva só o que é do destino escolhido. Pagamento de fatura acha o cartão pago por aquela conta. Coluna "Quantidade de Parcelas" com o valor total da compra vira compra parcelada (centavos extras na 1ª parcela). Aviso em destaque quando muitas linhas ficariam de fora ou quando só há entradas.
 
