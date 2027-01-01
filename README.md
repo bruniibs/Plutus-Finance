@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.20)
+## O que tem nesta versão (v0.20.1)
+
+- **Aviso de versão nova mais confiável** (v0.20.1): se a verificação falhava enquanto o servidor gratuito acordava, o app não perguntava de novo — no computador, com o app sempre aberto, o aviso podia nunca aparecer. Agora ele tenta de novo sozinho em alguns segundos e confere a cada 30 min. Botão "Procurar atualização" em Configurações.
 
 - **Zerar movimentações** (v0.20, Configurações → Zona de cuidado): apaga todos os lançamentos e mantém contas, cartões, categorias, orçamentos, recorrências (recomeçam de hoje), metas e investimentos (com o valor de hoje) e dívidas (um ajuste guarda o saldo devedor de hoje). Você escolhe o saldo das contas depois: o do cadastro, o de hoje ou zero. Pede para digitar ZERAR e dá para desfazer logo em seguida.
 

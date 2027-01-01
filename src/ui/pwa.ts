@@ -16,17 +16,35 @@ export const BUILD = typeof __BUILD__ === "string" ? __BUILD__ : "dev";
 let deferred: InstallPromptEvent | null = null;
 let updateAvailable = false;
 
-/** Compara a compilação deste app com a do servidor. Diferente = este app está desatualizado. */
-async function checkVersion() {
-  if (BUILD === "dev" || updateAvailable) return;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+const RETRY_MS = [8_000, 20_000, 45_000, 90_000]; // o servidor gratuito leva até ~1 min para acordar
+
+/**
+ * Compara a compilação deste app com a do servidor. Diferente = este app está desatualizado.
+ * Devolve true/false, ou null se não deu para perguntar (servidor acordando, sem internet) —
+ * nesse caso tenta de novo sozinho em alguns segundos.
+ */
+export async function checkVersion(): Promise<boolean | null> {
+  if (BUILD === "dev") return false;
+  if (updateAvailable) return true;
   try {
     const res = await fetch("/api/health", { cache: "no-store" });
     const h = await res.json();
-    if (typeof h.version === "string" && h.version !== "dev" && h.version !== BUILD) {
+    if (typeof h.version !== "string") throw new Error("sem versão");
+    retries = 0;
+    if (h.version !== "dev" && h.version !== BUILD) {
       updateAvailable = true;
       emit();
+      return true;
     }
-  } catch { /* sem conexão: confere depois */ }
+    return false;
+  } catch {
+    if (!retryTimer && retries < RETRY_MS.length) {
+      retryTimer = setTimeout(() => { retryTimer = null; checkVersion(); }, RETRY_MS[retries++]);
+    }
+    return null;
+  }
 }
 
 /** Joga fora a cópia guardada e recarrega do servidor. */
@@ -65,7 +83,9 @@ export function setupPWA() {
     navigator.serviceWorker.register("/sw.js").catch(() => { /* sem service worker o app funciona igual, só sem cache */ });
     checkVersion();
   });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkVersion(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { retries = 0; checkVersion(); } });
+  // app que fica aberto o dia todo (comum no computador): confere de tempos em tempos
+  setInterval(() => { if (document.visibilityState === "visible") checkVersion(); }, 30 * 60_000);
 }
 
 /** true quando há uma versão mais nova no servidor do que a que está aberta. */

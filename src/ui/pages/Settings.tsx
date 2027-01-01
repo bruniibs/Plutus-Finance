@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { LuChevronDown, LuChevronUp, LuCopy, LuDownload, LuEye, LuEyeOff, LuUpload } from "react-icons/lu";
+import { LuChevronDown, LuChevronUp, LuCopy, LuDownload, LuEye, LuEyeOff, LuRefreshCw, LuUpload } from "react-icons/lu";
 import type { Settings as S } from "../../domain/types";
 import { todayISO } from "../../domain/dates";
 import { ACCENTS, WIDGET_LABELS } from "../../store/defaults";
@@ -11,7 +11,7 @@ import { balancesById } from "../../domain/ledger";
 import { downloadText, toCSV } from "../export";
 import { go } from "../router";
 import { AccountPanel } from "../components/AccountPanel";
-import { APP_VERSION, BUILD } from "../pwa";
+import { APP_VERSION, BUILD, applyUpdate, checkVersion } from "../pwa";
 import { ThemePicker } from "../components/ThemePicker";
 import { THEMES } from "../themes";
 import { InstallPanel } from "../components/InstallPanel";
@@ -21,6 +21,7 @@ export function Settings() {
   const { state, run, replace, notify, startEmpty } = useApp();
   const ui = useUI();
   const [clearing, setClearing] = useState(false);
+  const [checking, setChecking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const s = state.settings;
   const setS = (patch: Partial<S>) => run((st) => ({ ...st, settings: { ...st.settings, ...patch } }));
@@ -71,6 +72,16 @@ export function Settings() {
               <div><dt>Números</dt><dd>1.234,56</dd></div>
               <div className="full"><dt>Versão do app</dt><dd>{APP_VERSION}{BUILD !== "dev" ? ` · publicada em ${new Date(BUILD).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : " · desenvolvimento"}</dd></div>
             </dl>
+            <div className="btn-row">
+              <Button variant="soft" icon={<LuRefreshCw />} disabled={checking} onClick={async () => {
+                setChecking(true);
+                const r = await checkVersion();
+                setChecking(false);
+                if (r === true) { notify("Versão nova encontrada — atualizando…"); applyUpdate(); }
+                else if (r === false) notify(`Você já está na versão mais nova (${APP_VERSION}).`);
+                else notify("Não consegui falar com o servidor agora (ele pode estar acordando). Tente de novo em 1 minuto.", "error");
+              }}>{checking ? "Procurando…" : "Procurar atualização"}</Button>
+            </div>
           </div>
         </Panel>
 
