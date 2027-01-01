@@ -27,6 +27,8 @@ export interface Account {
   icon: string;
   includeInTotal: boolean; // entra no "saldo disponível"?
   archived: boolean;
+  /** Imagem do banco (data URL pequena) ou selo pronto ("preset:nubank"). Sem = ícone. */
+  logo?: string | null;
 }
 
 export interface Card {
@@ -41,6 +43,8 @@ export interface Card {
   color: string;
   paymentAccountId: string | null; // conta padrão para pagar a fatura
   archived: boolean;
+  /** Imagem do banco (data URL pequena) ou selo pronto ("preset:nubank"). */
+  logo?: string | null;
 }
 
 export type CategoryKind = "income" | "expense";

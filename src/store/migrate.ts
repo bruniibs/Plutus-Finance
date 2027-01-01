@@ -1,6 +1,17 @@
 import type { AppState } from "../domain/types";
 import { SCHEMA_VERSION, defaultSettings } from "./defaults";
 import { cleanAttachments } from "../domain/attachments";
+import { cleanLogo } from "../domain/banks";
+
+/** Logo inválido (ou grande demais) é descartado: volta o ícone. */
+function withLogo<T extends { logo?: unknown }>(x: T): T {
+  if (x.logo === undefined) return x;
+  const logo = cleanLogo(x.logo);
+  if (logo) return { ...x, logo };
+  const { logo: _drop, ...rest } = x;
+  void _drop;
+  return rest as T;
+}
 
 /** Divisão em categorias inválida (soma errada, valores estranhos) é descartada: vale a categoria principal. */
 function cleanSplits<T extends { amount: number; splits?: unknown }>(t: T): T {
@@ -26,8 +37,8 @@ export function migrate(raw: unknown): AppState {
   return {
     schemaVersion: SCHEMA_VERSION,
     isDemo: !!s.isDemo,
-    accounts: s.accounts,
-    cards: Array.isArray(s.cards) ? s.cards : [],
+    accounts: s.accounts.map(withLogo),
+    cards: (Array.isArray(s.cards) ? s.cards : []).map(withLogo),
     categories: s.categories,
     transactions: s.transactions.map((t) => {
       const out = cleanSplits(Object.assign({ paidAt: null, refundOf: null, recurrence: null }, t));

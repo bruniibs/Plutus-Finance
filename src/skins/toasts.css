@@ -477,3 +477,6 @@
 [data-skin=toasts] .debt-nums { padding-right: 86px; min-height: 58px; }
 [data-skin=toasts] .debt-alert.bad { border: 2px solid var(--out); }
 [data-skin=toasts] .plan-order li::before { background: linear-gradient(180deg, var(--butter-1), var(--butter-2)); color: var(--label-ink); }
+
+/* logo do banco servido no pratinho, como os ícones */
+[data-skin=toasts] .blogo { border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #3b5fb8, 0 2px 4px rgb(40 50 100 / .18); }

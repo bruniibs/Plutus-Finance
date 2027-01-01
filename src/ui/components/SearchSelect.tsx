@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LuCheck, LuChevronDown, LuPlus, LuSearch } from "react-icons/lu";
-import { IconDot } from "../icons";
+import { BankLogo } from "./BankLogo";
 
 export interface SelectOption {
   value: string;
@@ -9,7 +9,7 @@ export interface SelectOption {
   group?: string; // cabeçalho do grupo (ex.: "Contas", "Alimentação")
   path?: string; // texto extra para busca e exibição nos resultados (ex.: "Alimentação › Mercado")
   hint?: string; // texto à direita (ex.: saldo)
-  icon?: { name: string; color: string };
+  icon?: { name: string; color: string; logo?: string | null };
   indent?: boolean; // subcategoria
 }
 
@@ -132,7 +132,7 @@ export function SearchSelect({ id, value, options, onChange, placeholder = "Esco
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}
       >
-        {selected?.icon && <IconDot name={selected.icon.name} color={selected.icon.color} size={compact ? 22 : 26} />}
+        {selected?.icon && <BankLogo logo={selected.icon.logo} icon={selected.icon.name} color={selected.icon.color} size={compact ? 22 : 26} />}
         <span className={`ss-value ${selected ? "" : "ph"}`}>{selected ? (selected.path ?? selected.label) : value === null && emptyLabel ? emptyLabel : placeholder}</span>
         <LuChevronDown className="ss-chev" />
       </button>
@@ -159,7 +159,7 @@ export function SearchSelect({ id, value, options, onChange, placeholder = "Esco
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => choose(i)}
                   >
-                    {o.icon ? <IconDot name={o.icon.name} color={o.icon.color} size={o.indent ? 22 : 26} /> : <span className="ss-noicon" />}
+                    {o.icon ? <BankLogo logo={o.icon.logo} icon={o.icon.name} color={o.icon.color} size={o.indent ? 22 : 26} /> : <span className="ss-noicon" />}
                     <span className="ss-lab">{o.label}{q && o.path && o.path !== o.label && <small>{o.path}</small>}</span>
                     {o.hint && <small className="ss-hint">{o.hint}</small>}
                     {(value ?? "") === o.value && <LuCheck className="ss-check" />}

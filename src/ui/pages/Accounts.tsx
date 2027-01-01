@@ -7,7 +7,7 @@ import * as A from "../../store/actions";
 import { ACCOUNT_TYPE_LABEL } from "../../store/defaults";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
-import { IconDot } from "../icons";
+import { BankLogo, LogoPicker } from "../components/BankLogo";
 import { Badge, Button, ColorPicker, Empty, Field, IconPicker, Modal, Money, MoneyInput, Panel, Toggle } from "../components/kit";
 import { TxRow } from "./Transactions";
 import { go, useRoute } from "../router";
@@ -26,7 +26,7 @@ export function AccountForm({ draft, onClose }: { draft: Draft; onClose: () => v
   return (
     <Modal title={f.id ? "Editar conta" : "Nova conta"} onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="accform">Salvar</Button></>}>
       <form id="accform" onSubmit={submit} className="stackf">
-        <div className="preview-row"><IconDot name={f.icon} color={f.color} size={44} /><strong>{f.name || "Nova conta"}</strong></div>
+        <div className="preview-row"><BankLogo logo={f.logo} icon={f.icon} color={f.color} size={44} /><strong>{f.name || "Nova conta"}</strong></div>
         <div className="grid2">
           <Field label="Nome">{(id) => <input id={id} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Ex.: Conta principal" required maxLength={40} />}</Field>
           <Field label="Instituição">{(id) => <input id={id} value={f.institution} onChange={(e) => set("institution", e.target.value)} placeholder="Ex.: nome do banco" maxLength={40} />}</Field>
@@ -38,8 +38,9 @@ export function AccountForm({ draft, onClose }: { draft: Draft; onClose: () => v
           <Field label="Saldo inicial" hint={f.id ? "Mudar o saldo inicial recalcula o saldo atual." : "Quanto tem nela hoje."}>{(id) => <MoneyInput id={id} value={f.initialBalance} onChange={(v) => set("initialBalance", v ?? 0)} allowNegative />}</Field>
         </div>
         <Toggle checked={f.includeInTotal} onChange={(v) => set("includeInTotal", v)} label="Somar no saldo disponível (desligue para reservas e investimentos)" />
+        <Field label="Logo do banco">{() => <LogoPicker value={f.logo} onChange={(v) => set("logo", v)} hint={`${f.institution} ${f.name}`} icon={f.icon} color={f.color} />}</Field>
         <Field label="Cor">{() => <ColorPicker value={f.color} onChange={(c) => set("color", c)} />}</Field>
-        <Field label="Ícone">{() => <IconPicker value={f.icon} onChange={(i) => set("icon", i)} color={f.color} />}</Field>
+        {!f.logo && <Field label="Ícone">{() => <IconPicker value={f.icon} onChange={(i) => set("icon", i)} color={f.color} />}</Field>}
       </form>
     </Modal>
   );
@@ -90,7 +91,7 @@ export function Accounts() {
         <div className="acc-grid">
           {accs.map((a) => (
             <button key={a.id} className={`acc-tile ${selected?.id === a.id ? "on" : ""} ${a.archived ? "archived" : ""}`} style={{ ["--c" as string]: a.color }} onClick={() => go("contas", a.id)}>
-              <div className="acc-top"><IconDot name={a.icon} color={a.color} /><span><strong>{a.name}</strong><small>{a.institution || ACCOUNT_TYPE_LABEL[a.type]}</small></span></div>
+              <div className="acc-top"><BankLogo logo={a.logo} icon={a.icon} color={a.color} label={a.institution || a.name} /><span><strong>{a.name}</strong><small>{a.institution || ACCOUNT_TYPE_LABEL[a.type]}</small></span></div>
               <Money cents={bal[a.id] ?? 0} tone={(bal[a.id] ?? 0) < 0 ? "out" : undefined} className="n2" />
               <div className="acc-tags">
                 <small>{ACCOUNT_TYPE_LABEL[a.type]}</small>

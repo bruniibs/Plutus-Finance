@@ -7,6 +7,7 @@ import { formatBRL } from "../../domain/money";
 import { isSplit } from "../../domain/splits";
 import { splitNames, splitTitle } from "./Transactions";
 import { AttachmentMark } from "../components/Attachments";
+import { BankLogo, LogoPicker } from "../components/BankLogo";
 import * as A from "../../store/actions";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
@@ -54,6 +55,7 @@ function CardForm({ draft, onClose }: { draft: Draft; onClose: () => void }) {
             <select id={id} value={f.dueDay} onChange={(e) => set("dueDay", Number(e.target.value))}>{days.map((d) => <option key={d}>{d}</option>)}</select>
           )}</Field>
         </div>
+        <Field label="Logo do banco">{() => <LogoPicker value={f.logo} onChange={(v) => set("logo", v)} hint={`${f.institution} ${f.name} ${f.nickname}`} icon="card" color={f.color} />}</Field>
         <Field label="Cor">{() => <ColorPicker value={f.color} onChange={(c) => set("color", c)} />}</Field>
       </form>
     </Modal>
@@ -65,7 +67,7 @@ export function CardVisual({ card, used, small, onClick, active }: { card: Card;
   const El = onClick ? "button" : "div";
   return (
     <El className={`ccard ${small ? "small" : ""} ${active ? "on" : ""}`} style={{ ["--c" as string]: card.color, ["--used" as string]: card.limit > 0 ? Math.min(1, Math.max(0, used / card.limit)).toFixed(2) : "0" }} onClick={onClick} type={onClick ? "button" : undefined}>
-      <div className="cc-top"><span>{card.institution || "Cartão"}</span><LuCreditCard /></div>
+      <div className="cc-top"><span className="cc-inst">{card.logo && <BankLogo logo={card.logo} icon="card" color={card.color} size={24} />}{card.institution || "Cartão"}</span><LuCreditCard /></div>
       <div className="cc-name">{card.nickname || card.name || "Novo cartão"}</div>
       <div className="cc-bottom">
         <span><small>Disponível</small><b>{formatBRL(avail)}</b></span>

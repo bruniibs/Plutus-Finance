@@ -40,11 +40,11 @@ export function SourceSelect({ id, value, onChange, accounts, cards = [], balanc
   const options: SelectOption[] = [
     ...accounts.map((a) => ({
       value: rawAccounts ? a.id : "acc:" + a.id, label: a.name, group: "Contas", path: a.name,
-      hint: balances ? formatBRL(balances[a.id] ?? 0) : a.institution || undefined, icon: { name: a.icon, color: a.color },
+      hint: balances ? formatBRL(balances[a.id] ?? 0) : a.institution || undefined, icon: { name: a.icon, color: a.color, logo: a.logo },
     })),
     ...cards.map((c) => ({
       value: "card:" + c.id, label: `${c.nickname || c.name}`, group: "Cartões de crédito", path: `${c.nickname || c.name} (crédito)`,
-      hint: "crédito", icon: { name: "card", color: c.color },
+      hint: "crédito", icon: { name: "card", color: c.color, logo: c.logo },
     })),
   ];
   return <SearchSelect id={id} value={value} options={options} onChange={onChange} emptyLabel={emptyLabel} searchPlaceholder="Buscar conta ou cartão…" placeholder="Escolher" ariaLabel={ariaLabel} compact={compact} />;

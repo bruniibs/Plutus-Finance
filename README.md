@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.21)
+## O que tem nesta versão (v0.22)
+
+- **Logo do banco** (v0.22): contas e cartões podem mostrar um selo com as iniciais e as cores do banco (Nubank, BB, Itaú, Bradesco, Santander, Caixa, Inter, C6 e outros — sugerido pelo nome da instituição) ou uma imagem enviada por você (recortada e reduzida para poucos KB). Os selos são desenhados pelo app; os logotipos oficiais não vêm junto por serem marcas registradas.
 
 - **Lembretes no Telegram** (v0.21): todo dia de manhã o bot avisa das contas que vencem hoje e amanhã, contas atrasadas, fatura fechando ou vencendo e orçamento passando de 80% ou estourando (cada nível avisa uma vez). Às segundas manda o resumo da semana (quanto saiu, onde mais gastou, orçamentos, saldo previsto no fim do mês, investimentos sem atualizar). /hoje e /resumo mostram na hora. Liga/desliga em Configurações → Telegram. Veja "Lembretes diários" abaixo para configurar o agendador (grátis).
 

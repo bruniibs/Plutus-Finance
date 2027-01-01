@@ -13,6 +13,7 @@ import { cardUsage, currentInvoice, summarizeInvoice, INVOICE_STATUS_LABEL } fro
 import { buildInsights } from "../../domain/insights";
 import * as A from "../../store/actions";
 import { WIDGET_LABELS } from "../../store/defaults";
+import { BankLogo } from "../components/BankLogo";
 import { useApp } from "../../store/store";
 import { useUI } from "../ui";
 import { IconDot } from "../icons";
@@ -291,7 +292,7 @@ function AccountsWidget() {
       <ul className="rows">
         {accs.map((a) => (
           <li key={a.id} className="row" onClick={() => go("contas", a.id)}>
-            <IconDot name={a.icon} color={a.color} />
+            <BankLogo logo={a.logo} icon={a.icon} color={a.color} label={a.institution || a.name} />
             <div className="row-main"><strong>{a.name}</strong><small>{a.institution || "—"}{!a.includeInTotal && " · fora do total"}</small></div>
             <Money cents={bal[a.id] ?? 0} tone={(bal[a.id] ?? 0) < 0 ? "out" : undefined} />
           </li>
