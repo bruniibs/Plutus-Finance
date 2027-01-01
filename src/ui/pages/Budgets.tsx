@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { LuCheck, LuChevronLeft, LuChevronRight, LuCopy, LuPencil, LuPiggyBank, LuPlus, LuTrash2, LuX } from "react-icons/lu";
+import { LuCalendarCheck, LuCheck, LuChevronLeft, LuChevronRight, LuCopy, LuPencil, LuPiggyBank, LuPlus, LuTrash2, LuX } from "react-icons/lu";
 import type { MonthKey } from "../../domain/types";
 import { addMonthsToKey, formatMonth, monthKey } from "../../domain/dates";
 import { BUDGET_STATUS_LABEL, averageSpending, budgetRows, cumulativeBudgetedSpending, monthProgress, spendingByRoot, type BudgetRow, type BudgetStatus } from "../../domain/budget";
@@ -11,6 +11,8 @@ import { IconDot } from "../icons";
 import { PaceChart } from "../components/charts";
 import { Badge, Button, Empty, Field, IconButton, Modal, Money, MoneyInput, Panel, Toggle } from "../components/kit";
 import { CategorySelect } from "../components/pickers";
+import { PlanWizard } from "../components/PlanWizard";
+import { planMonth } from "../../domain/planning";
 
 const TONE: Record<BudgetStatus, "ok" | "warn" | "bad"> = { ok: "ok", warn: "warn", reached: "warn", over: "bad" };
 
@@ -96,6 +98,11 @@ export function Budgets() {
   const { state, today, run } = useApp();
   const [month, setMonth] = useState(monthKey(today));
   const [form, setForm] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const plan = (state.plans ?? []).find((p) => p.month === month);
+  const planData = useMemo(() => (plan ? planMonth(state, month, today) : null), [plan, state, month, today]);
+  const isCurrent = month === monthKey(today);
+  const showInvite = !plan && (month > monthKey(today) || (isCurrent && Number(today.slice(8, 10)) <= 12));
   const rows = useMemo(() => budgetRows(state, month, today), [state, month, today]);
   const spend = useMemo(() => spendingByRoot(state, month, today), [state, month, today]);
   const cum = useMemo(() => cumulativeBudgetedSpending(state, month), [state, month]);
@@ -116,7 +123,8 @@ export function Budgets() {
         <div><p className="eyebrow">Planejamento</p><h1>Orçamentos</h1></div>
         <div className="h-actions">
           {prevHas && <Button variant="soft" icon={<LuCopy />} onClick={() => run((s) => A.copyBudgets(s, prev, month), `Orçamentos de ${formatMonth(prev, false)} copiados.`, { undoable: true })}>Copiar de {formatMonth(prev, false)}</Button>}
-          <Button variant="primary" icon={<LuPlus />} onClick={() => setForm(true)} disabled={!canAdd}>Novo orçamento</Button>
+          <Button variant="soft" icon={<LuPlus />} onClick={() => setForm(true)} disabled={!canAdd}>Novo orçamento</Button>
+          <Button variant="primary" icon={<LuCalendarCheck />} onClick={() => setPlanning(true)}>{plan ? "Rever o plano" : "Planejar o mês"}</Button>
         </div>
       </header>
 
@@ -127,6 +135,25 @@ export function Budgets() {
           <IconButton label="Próximo mês" onClick={() => setMonth(addMonthsToKey(month, 1))}><LuChevronRight /></IconButton>
         </div>
       </div>
+
+      {showInvite && (
+        <div className="plan-cta">
+          <LuCalendarCheck size={26} />
+          <div><strong>{isCurrent ? `${formatMonth(month, false)} começou.` : `Adiante o plano de ${formatMonth(month, false)}.`} Que tal planejar?</strong><p>Em 3 passos: quanto entra, quanto guardar, o que já está comprometido e um limite sugerido para cada categoria.</p></div>
+          <Button variant="primary" onClick={() => setPlanning(true)}>Planejar o mês</Button>
+        </div>
+      )}
+
+      {plan && planData && (
+        <Panel title={`Plano de ${formatMonth(month, false)}`} action={<Button icon={<LuPencil />} onClick={() => setPlanning(true)}>Rever</Button>}>
+          <div className="kpis k4 plan-kpis">
+            <div><small>Renda planejada</small><Money cents={plan.income} className="n2" /><span className="kpi-sub">entrou <Money cents={planData.income.received} /></span></div>
+            <div><small>Guardar</small><Money cents={plan.save} className="n2" /><span className="kpi-sub">guardado <Money cents={planData.saved} tone={planData.saved >= plan.save && plan.save > 0 ? "in" : undefined} /></span></div>
+            <div><small>Comprometido</small><Money cents={planData.committed.total} className="n2" /><span className="kpi-sub">fixas, parcelas e contas a pagar</span></div>
+            <div><small>Livre para o dia a dia</small><Money cents={plan.income - plan.save - planData.committed.total} tone={plan.income - plan.save - planData.committed.total < 0 ? "out" : "in"} className="n2" /></div>
+          </div>
+        </Panel>
+      )}
 
       {rows.length === 0 ? (
         <Panel><Empty icon={<LuPiggyBank size={28} />} title={`Sem orçamentos em ${formatMonth(month, false)}`}
@@ -170,6 +197,7 @@ export function Budgets() {
         </>
       )}
       {form && <BudgetForm month={month} onClose={() => setForm(false)} />}
+      {planning && <PlanWizard month={month} onClose={() => setPlanning(false)} />}
     </div>
   );
 }

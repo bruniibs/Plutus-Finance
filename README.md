@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.22)
+## O que tem nesta versão (v0.23)
+
+- **Planejamento do mês** (v0.23, em Orçamentos): assistente em 3 passos — quanto deve entrar (pelas receitas previstas) e quanto guardar (10%, 20% ou o que as metas pedem); o que já está comprometido (contas fixas, parcelas no cartão, outras contas a pagar) e quanto fica livre para o dia a dia; limite sugerido por categoria pela média dos últimos 3 meses, com o total comparado ao que dá para gastar. O plano fica num quadro com o que já entrou e o que já foi guardado. Convite no começo de cada mês.
 
 - **Logo do banco** (v0.22): contas e cartões podem mostrar um selo com as iniciais e as cores do banco (Nubank, BB, Itaú, Bradesco, Santander, Caixa, Inter, C6 e outros — sugerido pelo nome da instituição) ou uma imagem enviada por você (recortada e reduzida para poucos KB). Os selos são desenhados pelo app; os logotipos oficiais não vêm junto por serem marcas registradas.
 
@@ -202,6 +204,7 @@ Tudo em `src/domain/` — funções puras, sem React, cobertas por testes.
 | Lançamento dividido: partes somam o total; cada parte conta na sua categoria; parcelas/estornos na mesma proporção (centavos exatos) | `splits.ts` |
 | Investimento: valor = último valor informado ± aplicações/resgates depois dele; rendimento = valor + resgates − aplicações | `investments.ts` |
 | Patrimônio = contas + investimentos − dívida de cartão | `reports.ts` |
+| Planejamento: comprometido = recorrências + parcelas + contas a pagar do mês (cada lançamento em um grupo só); guardado = transferências das contas do dia a dia para reservas/investimentos | `planning.ts` |
 | Dívida: saldo = último valor conhecido + juros mensais − pagamentos pagos (lançamentos ligados ou da recorrência da parcela) | `debts.ts` |
 | Plano de quitação: orçamento mensal constante; parcela de dívida quitada reforça a próxima | `debts.ts` |
 

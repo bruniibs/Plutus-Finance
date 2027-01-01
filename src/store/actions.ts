@@ -558,6 +558,24 @@ export function copyBudgets(s: AppState, from: MonthKey, to: MonthKey): AppState
   return { ...s, budgets: [...s.budgets, ...add] };
 }
 
+export interface PlanInput {
+  month: MonthKey;
+  income: Cents;
+  save: Cents;
+  /** Limite por categoria-mãe; null remove o orçamento daquela categoria no mês. */
+  budgets: { categoryId: string; amount: Cents | null }[];
+}
+
+/** Salva o plano do mês (renda e quanto guardar) e os limites escolhidos, numa ação só (um "desfazer"). */
+export function savePlan(s: AppState, input: PlanInput): AppState {
+  if (!/^\d{4}-\d{2}$/.test(input.month)) fail("Mês inválido.");
+  for (const v of [input.income, input.save]) if (!Number.isInteger(v) || v < 0) fail("Valores do plano inválidos.");
+  let next = s;
+  for (const b of input.budgets) next = setBudget(next, input.month, b.categoryId, b.amount && b.amount > 0 ? b.amount : null);
+  const plans = (next.plans ?? []).filter((p) => p.month !== input.month);
+  return { ...next, plans: [...plans, { month: input.month, income: input.income, save: input.save }] };
+}
+
 // ---------------------------------------------------------------- metas
 
 export type GoalInput = Omit<Goal, "id" | "entries" | "createdAt" | "archived"> & { id?: string; archived?: boolean };

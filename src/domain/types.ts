@@ -157,6 +157,13 @@ export interface Recurrence {
   createdAt: string;
 }
 
+/** Plano do mês: quanto espera receber e quanto quer guardar (os limites ficam em Budget). */
+export interface MonthPlan {
+  month: MonthKey;
+  income: Cents;
+  save: Cents;
+}
+
 /** Limite de gasto de uma categoria-mãe num mês (subcategorias contam junto). */
 export interface Budget {
   id: string;
@@ -321,5 +328,7 @@ export interface AppState {
   goals: Goal[];
   debts: Debt[];
   investments: Investment[];
+  /** Planejamento de cada mês (renda esperada e quanto guardar). */
+  plans?: MonthPlan[];
   settings: Settings;
 }
