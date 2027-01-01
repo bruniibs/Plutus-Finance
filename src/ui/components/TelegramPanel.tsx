@@ -4,14 +4,17 @@ import { api, ApiError } from "../../store/api";
 import { useStore } from "../../store/store";
 import { useUI } from "../ui";
 import { refreshInbox } from "../inbox";
-import { Button, Panel } from "./kit";
+import { Button, Panel, Toggle } from "./kit";
+import { DEFAULT_REMINDERS } from "../../domain/reminders";
 
 type Status = { enabled: boolean; linked: boolean; botUsername: string | null } | null;
 type Link = { code: string; expiresAt: string; botUsername: string | null; url: string | null };
 
 /** Configurações → ligar o bot do Telegram à conta (código de uso único, vale 10 minutos). */
 export function TelegramPanel() {
-  const { notify } = useStore();
+  const { notify, state, run } = useStore();
+  const rem = { ...DEFAULT_REMINDERS, ...(state?.settings.reminders ?? {}) };
+  const setRem = (p: Partial<typeof rem>) => run((st) => ({ ...st, settings: { ...st.settings, reminders: { ...rem, ...p } } }));
   const ui = useUI();
   const [status, setStatus] = useState<Status>(null);
   const [link, setLink] = useState<Link | null>(null);
@@ -53,6 +56,14 @@ export function TelegramPanel() {
               {status.botUsername && <Button variant="soft" icon={<LuExternalLink />} onClick={() => window.open(`https://t.me/${status.botUsername}`, "_blank", "noopener")}>Abrir o bot</Button>}
               <Button icon={<LuUnlink />} onClick={unlink}>Desvincular</Button>
             </div>
+            {state && (
+              <div className="stackf tg-rem">
+                <strong>Lembretes</strong>
+                <Toggle checked={rem.daily} onChange={(v) => setRem({ daily: v })} label="Aviso de manhã: contas que vencem hoje e amanhã, faturas e orçamentos" />
+                <Toggle checked={rem.weekly} onChange={(v) => setRem({ weekly: v })} label="Resumo da semana, toda segunda" />
+                <p className="hint">Mande <b>/hoje</b> ou <b>/resumo</b> para o bot a qualquer hora para ver na hora.</p>
+              </div>
+            )}
           </>
         ) : link ? (
           <>

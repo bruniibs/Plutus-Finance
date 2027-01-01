@@ -101,6 +101,15 @@ const MIGRATIONS: string[][] = [
      )`,
     `CREATE INDEX IF NOT EXISTS attachments_user ON attachments(user_id, created_at)`,
   ],
+  // v6: lembretes do bot já enviados (o agendador pode chamar mais de uma vez no dia)
+  [
+    `CREATE TABLE IF NOT EXISTS reminders_sent (
+       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+       key TEXT NOT NULL,
+       sent_at TEXT NOT NULL,
+       PRIMARY KEY (user_id, key)
+     )`,
+  ],
 ];
 
 /** Aceita caminho de arquivo ("data/plutus.db"), ":memory:" ou URL do Turso ("libsql://…"). */

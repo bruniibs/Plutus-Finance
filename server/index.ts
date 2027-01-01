@@ -18,9 +18,11 @@
 //   PLUTUS_PUBLIC_URL       endereço público (no Render vem sozinho em RENDER_EXTERNAL_URL);
 //                           sem ele o bot busca as mensagens (modo de desenvolvimento)
 //   PLUTUS_TZ               fuso para "hoje" (padrão America/Sao_Paulo)
+//   PLUTUS_CRON_SECRET      segredo do agendador que dispara os lembretes todo dia (GitHub Actions)
 import { openDb } from "./db";
 import { startServer } from "./app";
 import { setupWebhook, startPolling, type TelegramConfig } from "./telegram";
+import { startReminderClock } from "./reminders";
 
 const port = Number(process.env.PORT ?? 3000);
 // em serviços de hospedagem (RENDER etc.) é preciso escutar em todas as interfaces
@@ -51,6 +53,7 @@ const server = await startServer({
   trustProxy: process.env.PLUTUS_TRUST_PROXY === "1",
   inviteCode: process.env.PLUTUS_INVITE_CODE?.trim() || undefined,
   telegram,
+  cronSecret: process.env.PLUTUS_CRON_SECRET?.trim() || undefined,
 });
 console.log(`\n  Plutus rodando em http://${host === "0.0.0.0" ? "localhost" : host}:${port}\n`);
 
@@ -61,6 +64,7 @@ if (telegram) {
   (publicUrl ? setupWebhook(telegram, publicUrl) : startPolling(db, telegram, polling.signal))
     .then((bot) => console.log(`  Bot do Telegram @${bot} ligado (${publicUrl ? "webhook" : "buscando mensagens"}).`))
     .catch((e) => console.error("  Bot do Telegram não ligou:", e instanceof Error ? e.message : e));
+  startReminderClock(db, telegram); // lembretes enquanto o servidor está acordado (o agendador cobre o resto)
 }
 
 const stop = () => { polling.abort(); server.close(); db.close(); process.exit(0); };

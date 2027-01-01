@@ -10,6 +10,8 @@ import { describeDraft, type InboxItem } from "../src/domain/inbox";
 import { investmentStatus } from "../src/domain/investments";
 import { formatBRL } from "../src/domain/money";
 import { migrate } from "../src/store/migrate";
+import { syncRecurrences } from "../src/domain/recurrence";
+import { dailyReminder, dailyText, weeklyText } from "../src/domain/reminders";
 import { addInvestmentEntry } from "../src/store/actions";
 import { ExtractError, extractTransaction, type Extracted, type GeminiConfig, type InvestmentUpdate } from "./extract";
 import { Throttle } from "./auth";
@@ -212,7 +214,9 @@ const HELP = [
   "• Valor de investimento: \"o CDB tá em 2.150\" ou o print da corretora (eu confirmo antes de atualizar)",
   "",
   "Tudo cai na Caixa de entrada do app; só entra nos saldos quando você confirmar.",
+  "/hoje o que vence hoje e amanhã · /resumo como foi a semana",
   "/desfazer apaga o último item · /desvincular desliga este chat da sua conta",
+  "Todo dia de manhã eu aviso do que vence; às segundas mando o resumo da semana (dá para desligar no app).",
 ].join("\n");
 
 const perChat = new Throttle(40, 60 * 60_000); // 40 mensagens por hora por chat (protege a cota da IA)
@@ -278,6 +282,14 @@ export async function handleUpdate(db: DB, cfg: TelegramConfig, update: any, now
     if (!last) return void tg.say(chatId, "A caixa de entrada já está vazia.");
     await db.run("DELETE FROM inbox WHERE id = ?", [last.id]);
     return void tg.say(chatId, "Apaguei o último item da caixa de entrada.");
+  }
+  if (command === "/hoje" || command === "/resumo") {
+    const today = todayIn(cfg.timeZone ?? "America/Sao_Paulo", now);
+    const raw = await loadState(db, userId);
+    if (!raw) return void tg.say(chatId, "Ainda não há dados no seu Plutus.");
+    const s = syncRecurrences(migrate(raw), today, () => randomUUID());
+    if (command === "/resumo") return void tg.say(chatId, weeklyText(s, today));
+    return void tg.say(chatId, dailyText(dailyReminder(s, today)) ?? "✨ Nada vencendo hoje nem amanhã, nenhuma conta atrasada e orçamentos em dia.");
   }
   if (command) return void tg.say(chatId, "Não conheço esse comando.\n\n" + HELP);
 

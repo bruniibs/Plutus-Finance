@@ -265,3 +265,16 @@ test("comprovantes: os que nenhum lançamento usa somem depois de 7 dias", async
   assert.equal((await fetch(base + `/api/attachments/${orphan.id}`, { headers: { Cookie: c.cookie } })).status, 404);
   assert.equal((await fetch(base + `/api/attachments/${used.id}`, { headers: { Cookie: c.cookie } })).status, 200);
 });
+
+test("agendador de lembretes: aceita só com o segredo certo", async () => {
+  const s2 = await startServer({ db, port: 0, cronSecret: "segredo-do-agendador-123" });
+  const addr = s2.address();
+  const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/api/cron/reminders`;
+  try {
+    assert.equal((await fetch(url, { method: "POST" })).status, 401);
+    assert.equal((await fetch(url, { method: "POST", headers: { Authorization: "Bearer errado" } })).status, 401);
+    const ok = await fetch(url, { method: "POST", headers: { Authorization: "Bearer segredo-do-agendador-123" } });
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).skipped, "bot desligado");
+  } finally { s2.close(); }
+});

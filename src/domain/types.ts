@@ -301,6 +301,8 @@ export interface Settings {
   hideValues: boolean;
   userName: string;
   importProfiles?: Record<string, ImportProfile>; // mapeamento de colunas lembrado por formato de arquivo
+  /** Lembretes do bot do Telegram: aviso da manhã e resumo de segunda-feira. */
+  reminders?: { daily: boolean; weekly: boolean };
 }
 
 export interface AppState {

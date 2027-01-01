@@ -46,6 +46,7 @@ export const defaultSettings = (): Settings => ({
   widgets: (["summary", "forecast", "upcoming", "budgets", "goals", "cards", "categories", "subscriptions", "accounts", "evolution", "debts", "investments"] as WidgetId[]).map((id) => ({ id, visible: true })),
   hideValues: false,
   userName: "",
+  reminders: { daily: true, weekly: true },
 });
 
 type Seed = [name: string, icon: string, color: string, subs?: string[]];

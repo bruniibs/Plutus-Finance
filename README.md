@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.20.1)
+## O que tem nesta versão (v0.21)
+
+- **Lembretes no Telegram** (v0.21): todo dia de manhã o bot avisa das contas que vencem hoje e amanhã, contas atrasadas, fatura fechando ou vencendo e orçamento passando de 80% ou estourando (cada nível avisa uma vez). Às segundas manda o resumo da semana (quanto saiu, onde mais gastou, orçamentos, saldo previsto no fim do mês, investimentos sem atualizar). /hoje e /resumo mostram na hora. Liga/desliga em Configurações → Telegram. Veja "Lembretes diários" abaixo para configurar o agendador (grátis).
 
 - **Aviso de versão nova mais confiável** (v0.20.1): se a verificação falhava enquanto o servidor gratuito acordava, o app não perguntava de novo — no computador, com o app sempre aberto, o aviso podia nunca aparecer. Agora ele tenta de novo sozinho em alguns segundos e confere a cada 30 min. Botão "Procurar atualização" em Configurações.
 
@@ -162,6 +164,19 @@ No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode de
 - **Seletores com busca** para categorias, contas e cartões (sem acento/maiúscula), com criação rápida de categoria.
 - **Categorias**: subcategorias, cor, ícone, reordenar, excluir movendo os lançamentos.
 - **Configurações**: tema de cores, modo claro/escuro/automático, cor de destaque, modo discreto, backup/restauração JSON.
+
+## Lembretes diários (agendador grátis)
+
+O plano grátis do Render dorme sem uso, então quem acorda o Plutus todo dia às 8h é o GitHub Actions (arquivo `.github/workflows/lembretes.yml`, grátis).
+
+1. Invente um segredo comprido (ex.: 40 letras e números misturados).
+2. No Render: serviço **plutus** → **Environment** → **Add Environment Variable** → `PLUTUS_CRON_SECRET` = o segredo → **Save Changes**.
+3. No GitHub: repositório → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
+   - `PLUTUS_URL` = o endereço do site (ex.: `https://plutus-xxxx.onrender.com`)
+   - `PLUTUS_CRON_SECRET` = o mesmo segredo do passo 2
+4. Para testar: aba **Actions** → **Lembretes do Plutus** → **Run workflow**.
+
+Enquanto o site está aberto, um relógio interno também manda os lembretes; cada aviso sai uma vez só por dia.
 
 ## Regras financeiras (onde ficam e por quê)
 

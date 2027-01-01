@@ -41,7 +41,7 @@ const AMOUNT_H = /^(valor|amount|valor \(r\$\)|valor r\$|transaction_net_amount|
 const DEBIT_H = /^(debito|saida|saidas|valor debito|debit)$/;
 const CREDIT_H = /^(credito|entrada|entradas|valor credito|credit)$/;
 const ORIGIN_H = /^(origem|tipo de conta|conta ou cartao|meio de pagamento|produto)$/;
-const INSTALLMENTS_H = /^(quantidade de parcelas|qtd.? (de )?parcelas|numero de parcelas|n de parcelas|total de parcelas|parcelas)$/;
+const INSTALLMENTS_H = /^(quantidade de parcelas|qtd\.? (de )?parcelas|numero de parcelas|n de parcelas|total de parcelas|parcelas)$/;
 
 /** "10" → 10 parcelas; 0, 1, vazio ou absurdo → à vista (null). */
 export function installmentsOf(raw: string): number | null {

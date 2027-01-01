@@ -432,3 +432,45 @@ test("foto de nota vira comprovante do item (e vai junto ao confirmar)", async (
     fileBytes = Buffer.from("FOTO-BYTES");
   }
 });
+
+/* ---------- lembretes ---------- */
+
+test("lembretes: manda o aviso do dia uma vez só e o resumo na segunda; respeita quem desligou", async () => {
+  const { runReminders } = await import("./reminders");
+  const chat = 801;
+  const c = await linkedUser(chat);
+  const cur = await c.call("GET", "/api/state");
+  const s = migrate(cur.body.state);
+  // conta a pagar "hoje" (segunda, 11/01/2027, 9h em Brasília)
+  s.transactions.push({ id: "luz", kind: "expense", description: "Conta de luz", amount: 18990, date: "2027-01-11", dueDate: "2027-01-11", status: "pending", paidAt: null,
+    accountId: "nubank", toAccountId: null, cardId: null, invoice: null, categoryId: null, paymentMethod: "", notes: "", tags: [], installment: null, createdAt: "" });
+  const put = await c.call("PUT", "/api/state", { version: cur.body.version, state: s });
+  assert.equal(put.status, 200);
+  const monday = new Date("2027-01-11T12:00:00Z");
+  const before = said(chat).length;
+  await runReminders(db, telegram, monday);
+  const got = said(chat).slice(before);
+  assert.ok(got.some((t) => /Bom dia/.test(t) && /Pagar hoje: Conta de luz — R\$\s189,90/.test(t)), got.join("\n---\n"));
+  assert.ok(got.some((t) => /Sua semana/.test(t)), "segunda tem resumo");
+  // chamar de novo no mesmo dia não repete
+  const n = said(chat).length;
+  await runReminders(db, telegram, new Date("2027-01-11T15:00:00Z"));
+  assert.equal(said(chat).length, n);
+  // desligou os lembretes no app: nada no dia seguinte
+  const cur2 = await c.call("GET", "/api/state");
+  await c.call("PUT", "/api/state", { version: cur2.body.version, state: { ...cur2.body.state, settings: { ...cur2.body.state.settings, reminders: { daily: false, weekly: false } } } });
+  await runReminders(db, telegram, new Date("2027-01-12T12:00:00Z"));
+  assert.equal(said(chat).length, n);
+});
+
+test("lembretes: /hoje responde na hora e o agendador exige o segredo", async () => {
+  const chat = 802;
+  await linkedUser(chat);
+  await webhook(message(chat, { text: "/hoje" }));
+  assert.match(lastSaid(chat), /Nada vencendo hoje nem amanhã|Bom dia/);
+  await webhook(message(chat, { text: "/resumo" }));
+  assert.match(lastSaid(chat), /Sua semana/);
+  // este servidor de teste não tem segredo configurado: sempre recusa
+  const res = await fetch(base + "/api/cron/reminders", { method: "POST", headers: { Authorization: "Bearer qualquer" } });
+  assert.equal(res.status, 401);
+});

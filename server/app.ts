@@ -5,6 +5,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { DB } from "./db";
 import * as auth from "./auth";
 import { migrate } from "../src/store/migrate";
+import { runReminders } from "./reminders";
 import { AttachmentError, collectGarbage, getAttachment, MAX_ATTACHMENT, saveAttachment } from "./attachments";
 import { createLinkCode, createResetCode, handleUpdate, listInbox, RESET_MINUTES, telegramApi, telegramStatus, useResetCode, webhookSecret, type TelegramConfig } from "./telegram";
 
@@ -24,6 +25,8 @@ export interface AppOptions {
   maxBody?: number;
   /** Bot do Telegram + IA (opcional: sem isso, a caixa de entrada só fica vazia). */
   telegram?: TelegramConfig;
+  /** Segredo do agendador externo que dispara os lembretes (POST /api/cron/reminders). */
+  cronSecret?: string;
 }
 
 const COOKIE = "plutus_sid";
@@ -148,6 +151,15 @@ export function createApp(opts: AppOptions) {
     }
 
     switch (route) {
+      case "POST /api/cron/reminders": {
+        // chamado pelo agendador (GitHub Actions) todo dia de manhã; acorda o servidor e manda os lembretes
+        const given = Buffer.from(String(req.headers.authorization ?? "").replace(/^Bearer\s+/i, ""));
+        const expected = Buffer.from(opts.cronSecret ?? "");
+        if (!opts.cronSecret || given.length !== expected.length || !timingSafeEqual(given, expected)) throw new HttpError(401, "Não autorizado.");
+        if (!opts.telegram) return send(res, 200, { ok: true, skipped: "bot desligado" });
+        return send(res, 200, { ok: true, ...(await runReminders(db, opts.telegram)) });
+      }
+
       case "POST /api/attachments": {
         const { user } = await requireUser(req);
         const body = await readJson(req, Math.ceil(MAX_ATTACHMENT * 1.4) + 4096);
@@ -291,6 +303,7 @@ export function createApp(opts: AppOptions) {
           { sql: "DELETE FROM password_resets WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM pending_actions WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM attachments WHERE user_id = ?", args: [user.id] },
+          { sql: "DELETE FROM reminders_sent WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM states WHERE user_id = ?", args: [user.id] },
           { sql: "DELETE FROM users WHERE id = ?", args: [user.id] },
         ]);

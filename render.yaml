@@ -28,3 +28,6 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # lembretes diários: o mesmo valor vai no segredo PLUTUS_CRON_SECRET do GitHub
+      - key: PLUTUS_CRON_SECRET
+        sync: false
