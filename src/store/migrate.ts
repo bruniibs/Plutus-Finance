@@ -61,6 +61,7 @@ export function migrate(raw: unknown): AppState {
         const att = cleanAttachments(out.attachments);
         if (att) out.attachments = att; else delete out.attachments;
       }
+      if (out.adjustment !== undefined && out.adjustment !== true) delete out.adjustment;
       return out;
     }),
     budgets: Array.isArray(s.budgets) ? s.budgets : [],

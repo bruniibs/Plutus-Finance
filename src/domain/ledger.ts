@@ -71,6 +71,7 @@ export function reportMonth(t: Transaction): MonthKey {
 
 /** Valor de despesa com sinal para relatórios (estorno reduz o gasto). Transferências e pagamentos de fatura = 0. */
 export function expenseValue(t: Transaction): Cents {
+  if (t.adjustment && !t.categoryId) return 0; // ajuste de fatura só acerta o valor, não é gasto
   if (t.kind === "expense") return t.amount;
   if (t.kind === "refund") return -t.amount;
   return 0;

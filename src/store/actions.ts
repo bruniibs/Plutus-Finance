@@ -11,7 +11,7 @@ import { goalSaved } from "../domain/goals";
 import { debtStatus, nextDueDate } from "../domain/debts";
 import { findInstallmentGroup, type ImportRow, type ImportTarget } from "../domain/importers/plan";
 import { accountEffect as accountEffectOf } from "../domain/ledger";
-import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
+import { currentInvoice, invoiceDates, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
 import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
 import { splitInstallments } from "../domain/money";
 import { normRuleText, parseTerms, ruleMatches } from "../domain/rules";
@@ -263,6 +263,40 @@ export function anticipateInstallments(s: AppState, txId: string, today: ISODate
 }
 
 // ---------------------------------------------------------------- fatura
+
+export interface AdjustInvoiceInput {
+  cardId: string;
+  invoice: MonthKey;
+  target: Cents; // valor que a fatura deve ter
+  categoryId: string | null; // com categoria, o ajuste conta como gasto; sem, só acerta o valor
+  note?: string;
+}
+
+/**
+ * Ajustar fatura: acerta o total para o valor informado com um lançamento de ajuste (a mais = débito,
+ * a menos = crédito). Ajustar de novo substitui o ajuste anterior dessa fatura, em vez de somar.
+ */
+export function adjustInvoice(s: AppState, input: AdjustInvoiceInput, today: ISODate): AppState {
+  const card = cardOf(s, input.cardId);
+  if (!Number.isInteger(input.target) || input.target < 0) fail("Informe um valor válido para a fatura.");
+  if (input.target > 100_000_000_00) fail("Valor alto demais.");
+  if (input.categoryId && !s.categories.some((c) => c.id === input.categoryId)) fail("Categoria não encontrada.");
+  const isOld = (t: Transaction) => t.adjustment && t.cardId === card.id && t.invoice === input.invoice;
+  const rest = s.transactions.filter((t) => !isOld(t));
+  const base = summarizeInvoice(card, input.invoice, rest, today).total;
+  const diff = input.target - base;
+  if (diff === 0) return { ...s, transactions: rest };
+  const d = invoiceDates(card, input.invoice);
+  // data dentro do período da fatura: hoje, se cair nele; senão o último dia de compras
+  const date = today >= d.openFrom && today <= d.lastPurchaseDay ? today : d.lastPurchaseDay;
+  const adj: Transaction = {
+    id: uid(), kind: diff > 0 ? "expense" : "refund", description: "Ajuste de fatura", amount: Math.abs(diff), date, dueDate: null,
+    status: "paid", paidAt: null, accountId: null, toAccountId: null, cardId: card.id, invoice: input.invoice,
+    categoryId: input.categoryId, paymentMethod: "Crédito", notes: (input.note ?? "").slice(0, 500), tags: [], installment: null,
+    refundOf: null, recurrence: null, splits: null, adjustment: true, createdAt: now(),
+  };
+  return { ...s, transactions: [...rest, adj] };
+}
 
 export interface InvoicePaymentInput {
   cardId: string;

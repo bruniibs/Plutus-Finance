@@ -109,6 +109,8 @@ export interface Transaction {
   attachments?: AttachmentMeta[];
   /** Dividido em categorias (2+ partes que somam `amount`). `categoryId` fica sendo a da maior parte. */
   splits?: Split[] | null;
+  /** Ajuste de fatura (acerta o total sem lançar compra por compra). Sem categoria, não conta como gasto. */
+  adjustment?: boolean;
   createdAt: string;
 }
 

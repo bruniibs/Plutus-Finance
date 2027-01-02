@@ -58,7 +58,7 @@ const rose = (from: Cents, to: Cents) => to > from && to - from >= 50 && to >= f
 
 /** Gasto comum, que pode ser uma cobrança de assinatura. */
 const candidate = (t: Transaction) =>
-  t.kind === "expense" && !t.recurrence && !t.installment && !t.debtId && !t.investmentId && !t.refundOf && t.amount > 0 && !/^dinheiro$/i.test(t.paymentMethod.trim());
+  t.kind === "expense" && !t.adjustment && !t.recurrence && !t.installment && !t.debtId && !t.investmentId && !t.refundOf && t.amount > 0 && !/^dinheiro$/i.test(t.paymentMethod.trim());
 
 const median = (xs: number[]) => {
   const a = [...xs].sort((x, y) => x - y);
