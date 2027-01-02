@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { LuPause, LuPencil, LuPlay, LuPlus, LuRepeat, LuSplit, LuTrash2 } from "react-icons/lu";
+import { LuCheck, LuPause, LuPencil, LuPlay, LuPlus, LuRepeat, LuScanSearch, LuSplit, LuTrash2, LuTrendingUp, LuX } from "react-icons/lu";
 import type { Frequency, Recurrence } from "../../domain/types";
-import { addDays, formatDate, relativeDay } from "../../domain/dates";
+import { addDays, formatDate, formatMonthShort, relativeDay } from "../../domain/dates";
+import { detectSubscriptions, priceAlerts, type DetectedSubscription } from "../../domain/subscriptions";
 import { FREQUENCY_LABEL, frequencyText, monthlyEquivalent, nextOccurrence, occurrencesBetween } from "../../domain/recurrence";
 import { formatBRL, sum } from "../../domain/money";
 import { isSplit } from "../../domain/splits";
@@ -166,6 +167,9 @@ export function Recurrences() {
         <div><small>Saídas fixas nos próximos 30 dias</small><Money cents={in30} className="n2" /></div>
       </div>
 
+      <PriceAlerts />
+      <Detected />
+
       {state.recurrences.length === 0 ? (
         <Panel><Empty icon={<LuRepeat size={28} />} title="Nada se repetindo ainda" text="Cadastre salário, aluguel, faculdade, internet e assinaturas. Elas viram lançamentos sozinhas a cada mês e entram na projeção do fluxo de caixa." action={<Button variant="primary" onClick={() => setForm(blankRecurrence(firstAcc, today))} disabled={!firstAcc}>Criar a primeira</Button>} /></Panel>
       ) : (
@@ -179,5 +183,101 @@ export function Recurrences() {
       <p className="foot-note">As cobranças do mês atual já aparecem em Lançamentos como pendentes. As dos meses seguintes entram na projeção e viram lançamento quando o mês chega — assim, mudar um valor não exige editar dezenas de lançamentos.</p>
       {form && <RecurrenceForm draft={form} onClose={() => setForm(null)} />}
     </div>
+  );
+}
+
+/** Recorrências que passaram a ser cobradas mais caro. */
+function PriceAlerts() {
+  const { state, today, run } = useApp();
+  const alerts = useMemo(() => priceAlerts(state, today), [state, today]);
+  if (!alerts.length) return null;
+  return (
+    <Panel className="detect-panel" title={<><LuTrendingUp /> Ficou mais caro <Badge tone="warn">{alerts.length}</Badge></>}>
+      <ul className="rows">
+        {alerts.map((a) => (
+          <li key={a.key} className="row detect-row">
+            <div className="row-main">
+              <strong>{a.name}</strong>
+              <small>Cobrou <b><Money cents={a.to} /></b> em {formatDate(a.date)}, mas a recorrência está com <Money cents={a.from} /> (+<Money cents={a.to - a.from} />, <Money cents={(a.to - a.from) * 12} /> a mais por ano)</small>
+            </div>
+            <div className="detect-actions">
+              <Button variant="soft" icon={<LuCheck />} onClick={() => run((s) => A.applyPriceAlert(s, a, today), `${a.name} atualizada para ${formatBRL(a.to)}.`, { undoable: true })}>Atualizar valor</Button>
+              <Button icon={<LuX />} onClick={() => run((s) => A.dismissDetection(s, a.key), "Aviso ignorado.", { undoable: true })}>Ignorar</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** Gastos que se repetem e ainda não são recorrência. */
+function Detected() {
+  const { state, today, run } = useApp();
+  const found = useMemo(() => detectSubscriptions(state, today), [state, today]);
+  const [adopt, setAdopt] = useState<DetectedSubscription | null>(null);
+  if (!found.length) return null;
+  const sourceName = (d: DetectedSubscription) => {
+    const card = state.cards.find((c) => c.id === d.cardId);
+    return card ? `${card.nickname || card.name} (crédito)` : state.accounts.find((a) => a.id === d.accountId)?.name ?? "—";
+  };
+  return (
+    <Panel className="detect-panel" title={<><LuScanSearch /> Encontradas no seu histórico <Badge tone="accent">{found.length}</Badge></>}
+      action={<span className="sec-total">≈ <Money cents={sum(found.map((d) => d.yearly))} /> por ano</span>}>
+      <p className="detect-lead">Estes gastos se repetem com valor parecido. Transforme em recorrência para ver na projeção e ser avisado se o preço subir.</p>
+      <ul className="rows">
+        {found.map((d) => {
+          const cat = state.categories.find((c) => c.id === d.categoryId);
+          return (
+            <li key={d.key} className="row detect-row">
+              <IconDot name={cat?.icon ?? "repeat"} color={cat?.color ?? "#8b74f0"} />
+              <div className="row-main">
+                <strong>{d.name} {d.priceChange && <Badge tone="warn"><LuTrendingUp /> subiu de {formatBRL(d.priceChange.from)} para {formatBRL(d.priceChange.to)}</Badge>}</strong>
+                <small>
+                  {d.frequency === "monthly" ? `Todo mês, por volta do dia ${d.day}` : `Todo ano, em ${formatDate(d.last).slice(0, 5)}`}
+                  {" · "}{d.count} cobranças desde {formatMonthShort(d.first.slice(0, 7))} · {sourceName(d)}
+                </small>
+              </div>
+              <div className="row-end">
+                <Money cents={-d.amount} tone="auto" sign />
+                <small className="eq"><Money cents={d.yearly} tone="muted" /> por ano</small>
+              </div>
+              <div className="detect-actions">
+                <Button variant="soft" icon={<LuPlus />} onClick={() => setAdopt(d)}>Adicionar</Button>
+                <Button icon={<LuX />} onClick={() => run((s) => A.dismissDetection(s, `sub:${d.key}`), `${d.name} não vai ser sugerida de novo.`, { undoable: true })}>Não é</Button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {adopt && <AdoptForm det={adopt} onClose={() => setAdopt(null)} />}
+    </Panel>
+  );
+}
+
+function AdoptForm({ det, onClose }: { det: DetectedSubscription; onClose: () => void }) {
+  const { state, today, run } = useApp();
+  const [name, setName] = useState(det.name);
+  const [isSub, setIsSub] = useState(true);
+  const [categoryId, setCategoryId] = useState<string | null>(det.categoryId);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (run((s) => A.adoptSubscription(s, det, { name, isSubscription: isSub, categoryId }, today), `${name.trim() || det.name} virou ${isSub ? "assinatura" : "conta fixa"}.`, { undoable: true })) onClose();
+  };
+  return (
+    <Modal title="Adicionar como recorrência" onClose={onClose} footer={<><Button onClick={onClose}>Cancelar</Button><Button variant="primary" type="submit" form="adoptform">Adicionar</Button></>}>
+      <form id="adoptform" onSubmit={submit} className="txform k-expense">
+        <div className="adopt-sum">
+          <Money cents={det.amount} className="n2" />
+          <span>{det.frequency === "monthly" ? "por mês" : "por ano"} · próxima cobrança {relativeDay(det.next, today)}</span>
+        </div>
+        <div className="grid2">
+          <Field label="Nome">{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />}</Field>
+          <Field label="Categoria">{(id) => <CategorySelect id={id} kind="expense" value={categoryId} onChange={setCategoryId} categories={state.categories} />}</Field>
+        </div>
+        <Segmented label="Tipo" value={isSub ? "sub" : "bill"} onChange={(v) => setIsSub(v === "sub")} options={[{ value: "sub", label: "Assinatura" }, { value: "bill", label: "Conta fixa" }]} />
+        <p className="hint">As {det.count} cobranças anteriores passam a contar como desta recorrência. Se o valor mudar, você pode editar depois.</p>
+      </form>
+    </Modal>
   );
 }

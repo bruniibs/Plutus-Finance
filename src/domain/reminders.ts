@@ -10,6 +10,7 @@ import { budgetRows, rootOf } from "./budget";
 import { categoryParts } from "./splits";
 import { projectCashflow } from "./cashflow";
 import { portfolio } from "./investments";
+import { detectSubscriptions, priceAlerts } from "./subscriptions";
 
 export interface ReminderPrefs { daily: boolean; weekly: boolean }
 export const DEFAULT_REMINDERS: ReminderPrefs = { daily: true, weekly: true };
@@ -22,7 +23,7 @@ export interface DailyReminder {
   bills: string[]; // contas a pagar/receber hoje e amanhã
   overdue: { count: number; total: Cents };
   invoices: string[]; // faturas fechando ou vencendo
-  budgets: BudgetAlert[]; // orçamentos que passaram de 80% ou estouraram (cada nível avisa uma vez)
+  budgets: BudgetAlert[]; // avisos que saem uma vez só: orçamento em 80%/estourado, assinatura mais cara
 }
 
 export function dailyReminder(s: AppState, today: ISODate): DailyReminder {
@@ -68,6 +69,13 @@ export function dailyReminder(s: AppState, today: ISODate): DailyReminder {
     if (b.pct >= 1) budgets.push({ key: `budget:${month}:${b.category.id}:over`, line: `🚨 Orçamento de ${b.category.name} estourou: ${formatBRL(b.done)} de ${formatBRL(b.limit)}` });
     else if (b.pct >= 0.8) budgets.push({ key: `budget:${month}:${b.category.id}:warn`, line: `⚠️ Orçamento de ${b.category.name} em ${Math.round(b.pct * 100)}%: restam ${formatBRL(b.remaining)}` });
   }
+
+  // assinatura cobrada mais cara nos últimos 3 dias (cada preço novo avisa uma vez)
+  const recent = addDays(today, -3);
+  for (const a of priceAlerts(s, today)) if (a.date >= recent)
+    budgets.push({ key: a.key, line: `📈 ${a.name} ficou mais cara: ${formatBRL(a.from)} → ${formatBRL(a.to)}. Atualize o valor em Recorrências.` });
+  for (const d of detectSubscriptions(s, today)) if (d.priceChange && d.priceChange.date >= recent)
+    budgets.push({ key: `price:sub:${d.key}:${d.priceChange.to}`, line: `📈 ${d.name} ficou mais cara: ${formatBRL(d.priceChange.from)} → ${formatBRL(d.priceChange.to)}` });
 
   bills.sort((a, b) => a.date.localeCompare(b.date));
   return { bills: bills.map((b) => b.line), overdue: { count: overdueCount, total: overdueTotal }, invoices, budgets };

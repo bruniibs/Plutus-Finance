@@ -1002,3 +1002,18 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
 .rule-row .row-actions { flex-wrap: wrap; justify-content: flex-end; }
 .rule-row .toggle { gap: 0; }
 .imp-rule { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; margin-top: 2px; }
+
+/* Assinaturas detectadas / aviso de preço */
+.detect-panel .panel-h h2 svg, .detect-panel h2 svg { vertical-align: -3px; margin-right: 4px; }
+.detect-lead { margin: 0 0 6px; color: var(--ink-3); font-size: 13.5px; }
+.detect-row { flex-wrap: wrap; }
+.detect-row .row-main strong .badge { margin-left: 6px; vertical-align: 1px; }
+.detect-row .badge svg { vertical-align: -2px; }
+.detect-actions { display: flex; gap: 6px; flex: none; }
+@media (max-width: 700px) {
+  .detect-row .row-main { flex-basis: calc(100% - 50px); }
+  .detect-row .row-end { margin-left: 46px; min-width: 0; display: flex; align-items: baseline; gap: 8px; text-align: left; }
+  .detect-actions { margin-left: auto; }
+}
+.adopt-sum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.adopt-sum span { color: var(--ink-3); }

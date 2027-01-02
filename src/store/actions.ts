@@ -19,6 +19,7 @@ import { uid } from "./defaults";
 import { inboxKey, type InboxItem } from "../domain/inbox";
 import { cleanAttachments, type AttachmentMeta } from "../domain/attachments";
 import { isSplit, normalizeSplits, scaleSplits, txCategoryIds, type Split } from "../domain/splits";
+import type { DetectedSubscription, PriceAlert } from "../domain/subscriptions";
 
 export class ValidationError extends Error {}
 function fail(msg: string): never {
@@ -1168,4 +1169,40 @@ export function applyInboxItem(s: AppState, item: InboxItem): AppState {
     : saveTransaction(s, { kind: d.kind, description: d.description, amount: d.amount, date: d.date, dueDate: null, status: "paid", accountId: id, toAccountId: null,
         categoryId: d.categoryId, splits: d.splits, attachments: d.attachments, paymentMethod: d.kind === "income" ? "Pix" : "Débito", notes, tags: [] });
   return tagCreated(s, next, inboxKey(item.id));
+}
+
+// ---------------------------------------------------------------- assinaturas detectadas
+
+export interface AdoptInput { name: string; isSubscription: boolean; categoryId: string | null }
+
+/** Transforma a sugestão em recorrência a partir da próxima cobrança; as cobranças antigas passam a ser dela. */
+export function adoptSubscription(s: AppState, det: DetectedSubscription, opts: AdoptInput, today: ISODate): AppState {
+  const card = det.cardId ? s.cards.find((c) => c.id === det.cardId && !c.archived) : undefined;
+  const acc = !card ? (s.accounts.find((a) => a.id === det.accountId && !a.archived) ?? s.accounts.find((a) => !a.archived)) : undefined;
+  if (!card && !acc) fail("Cadastre uma conta antes.");
+  const before = new Set(s.recurrences.map((r) => r.id));
+  let next = saveRecurrence(s, {
+    name: opts.name, kind: "expense", amount: det.amount, frequency: det.frequency, custom: null,
+    startDate: det.next, endDate: null, categoryId: opts.categoryId, splits: null,
+    accountId: acc?.id ?? null, cardId: card?.id ?? null, isSubscription: opts.isSubscription, active: true,
+    paymentMethod: det.paymentMethod || (card ? "Crédito" : "Pix"), notes: "", tags: [],
+  }, today);
+  const rec = next.recurrences.find((r) => !before.has(r.id))!;
+  const ids = new Set(det.txIds);
+  next = { ...next, transactions: next.transactions.map((t) => (ids.has(t.id) && !t.recurrence ? { ...t, recurrence: { id: rec.id, date: t.date } } : t)) };
+  return dismissDetection(next, `sub:${det.key}`);
+}
+
+/** "Não é assinatura" / "ignorar este aviso": a sugestão não volta. */
+export function dismissDetection(s: AppState, key: string): AppState {
+  const list = s.settings.dismissedDetections ?? [];
+  if (list.includes(key)) return s;
+  return { ...s, settings: { ...s.settings, dismissedDetections: [...list, key].slice(-300) } };
+}
+
+/** Atualiza o valor da recorrência para o preço novo (as cobranças futuras ainda não pagas são refeitas). */
+export function applyPriceAlert(s: AppState, alert: PriceAlert, today: ISODate): AppState {
+  const r = s.recurrences.find((x) => x.id === alert.recurrenceId) ?? fail("Recorrência não encontrada.");
+  const splits = r.splits?.length ? scaleSplits(r.splits, alert.to) : null;
+  return saveRecurrence(s, { ...r, amount: alert.to, splits }, today);
 }

@@ -69,6 +69,17 @@ export function migrate(raw: unknown): AppState {
     rules: (Array.isArray(s.rules) ? s.rules : []).filter((r) => r && typeof r.id === "string" && Array.isArray(r.terms)).map(cleanRule),
     plans: (Array.isArray(s.plans) ? s.plans : []).filter((p) => p && /^\d{4}-\d{2}$/.test(p.month) && Number.isInteger(p.income) && Number.isInteger(p.save)),
     investments: (Array.isArray(s.investments) ? s.investments : []).map((i) => Object.assign({ entries: [], archived: false, notes: "", institution: "", maturity: null, kind: "outro" }, i)),
-    settings: { ...defaults, ...s.settings, widgets },
+    settings: cleanDismissed({ ...defaults, ...s.settings, widgets }),
   };
+}
+
+/** Só textos curtos; guarda no máximo os 300 mais recentes. */
+function cleanDismissed<T extends { dismissedDetections?: unknown }>(st: T): T {
+  const d = st.dismissedDetections;
+  if (d === undefined) return st;
+  const list = Array.isArray(d) ? d.filter((x): x is string => typeof x === "string" && x.length <= 120).slice(-300) : [];
+  if (list.length) return { ...st, dismissedDetections: list };
+  const { dismissedDetections: _drop, ...rest } = st;
+  void _drop;
+  return rest as T;
 }
