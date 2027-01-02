@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useState } from "react";
 import {
   LuArrowLeftRight, LuCalendarDays, LuChartColumn, LuChartLine, LuCreditCard, LuEye, LuEyeOff, LuLayoutDashboard,
   LuMenu, LuPiggyBank, LuPlus, LuRepeat, LuSettings, LuSparkles, LuTags, LuTarget, LuWallet, LuX, LuUndo2,
-  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload, LuHandCoins, LuInbox, LuTrendingUp,
+  LuCloud, LuCloudOff, LuLoaderCircle, LuHistory, LuLogOut, LuDownload, LuHandCoins, LuInbox, LuTrendingUp, LuZap,
 } from "react-icons/lu";
 import { applyLook, rememberedLook, type Look } from "./themes";
 import { useStore } from "../store/store";
@@ -26,6 +26,7 @@ import { Reports } from "./pages/Reports";
 import { Import } from "./pages/Import";
 import { Debts } from "./pages/Debts";
 import { Investments } from "./pages/Investments";
+import { Rules } from "./pages/Rules";
 import { Inbox } from "./pages/Inbox";
 import { useInbox, useInboxPolling } from "./inbox";
 import { Loading, Login, Unreachable } from "./pages/Login";
@@ -46,6 +47,7 @@ const NAV: { page: Page; label: string; icon: React.ReactNode }[] = [
   { page: "relatorios", label: "Relatórios", icon: <LuChartColumn /> },
   { page: "recorrencias", label: "Recorrências", icon: <LuRepeat /> },
   { page: "categorias", label: "Categorias", icon: <LuTags /> },
+  { page: "regras", label: "Regras", icon: <LuZap /> },
 ];
 function Logo() {
   const gid = "logo-toast-" + useId().replace(/[^a-zA-Z0-9_-]/g, ""); // id único: o logo aparece mais de uma vez na página
@@ -174,7 +176,7 @@ export function App() {
 
   const page = {
     inicio: <Dashboard />, lancamentos: <Transactions />, contas: <Accounts />, cartoes: <Cards />,
-    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, dividas: <Debts />, investimentos: <Investments />, entrada: <Inbox />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, config: <Settings />,
+    fluxo: <Cashflow />, recorrencias: <Recurrences />, orcamentos: <Budgets />, calendario: <Calendar />, metas: <Goals />, dividas: <Debts />, investimentos: <Investments />, entrada: <Inbox />, relatorios: <Reports />, importar: <Import />, categorias: <Categories />, regras: <Rules />, config: <Settings />,
   }[route.page];
 
   const hide = st.settings.hideValues;

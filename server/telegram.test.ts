@@ -9,7 +9,7 @@ import { emptyState } from "../src/store/defaults";
 import type { AppState } from "../src/domain/types";
 import { describeDraft } from "../src/domain/inbox";
 import { migrate } from "../src/store/migrate";
-import { applyInboxItem, saveInvestment } from "../src/store/actions";
+import { applyInboxItem, saveInvestment, saveRule } from "../src/store/actions";
 import { investmentStatus } from "../src/domain/investments";
 
 const TOKEN = "123456:TESTE";
@@ -473,4 +473,19 @@ test("lembretes: /hoje responde na hora e o agendador exige o segredo", async ()
   // este servidor de teste não tem segredo configurado: sempre recusa
   const res = await fetch(base + "/api/cron/reminders", { method: "POST", headers: { Authorization: "Bearer qualquer" } });
   assert.equal(res.status, 401);
+});
+
+test("regras automáticas corrigem a categoria e o nome do que a IA sugeriu", async () => {
+  const chat = 901;
+  const c = await linkedUser(chat);
+  const cur = await c.call("GET", "/api/state");
+  let s = migrate(cur.body.state);
+  const transporte = s.categories.find((x) => x.name === "Transporte")!.id;
+  s = saveRule(s, { name: "Corridas", terms: "uber", direction: "out", min: null, max: null, sourceId: null, categoryId: transporte, rename: "Uber", tags: [], transferTo: null, ignore: false, active: true });
+  await c.call("PUT", "/api/state", { version: cur.body.version, state: s });
+  nextExtract = draftOk({ description: "UBER DO BRASIL", amount: 2350, categoryId: null });
+  await webhook(message(chat, { text: "uber 23,50" }));
+  const item = (await c.call("GET", "/api/inbox")).body.items.at(-1);
+  assert.equal(item.draft.categoryId, transporte);
+  assert.equal(item.draft.description, "Uber");
 });

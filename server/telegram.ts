@@ -12,6 +12,7 @@ import { formatBRL } from "../src/domain/money";
 import { migrate } from "../src/store/migrate";
 import { syncRecurrences } from "../src/domain/recurrence";
 import { dailyReminder, dailyText, weeklyText } from "../src/domain/reminders";
+import { firstRule } from "../src/domain/rules";
 import { addInvestmentEntry } from "../src/store/actions";
 import { ExtractError, extractTransaction, type Extracted, type GeminiConfig, type InvestmentUpdate } from "./extract";
 import { Throttle } from "./auth";
@@ -324,6 +325,15 @@ export async function handleUpdate(db: DB, cfg: TelegramConfig, update: any, now
     return;
   }
   if (!result.ok) return void tg.say(chatId, `🤔 ${result.reason}`);
+
+  // regras automáticas da pessoa corrigem o que a IA sugeriu (categoria e nome)
+  const d = result.draft;
+  const rule = firstRule(state?.rules, { description: `${d.description} ${result.transcript ?? ""}`, amount: d.kind === "income" ? d.amount ?? 0 : -(d.amount ?? 0), source: d.source });
+  if (rule) {
+    const cat = rule.categoryId ? state?.categories.find((c) => c.id === rule.categoryId && c.kind === d.kind) : undefined;
+    if (cat && !(d.splits && d.splits.length > 1)) d.categoryId = cat.id;
+    if (rule.rename) d.description = rule.rename;
+  }
 
   // foto da nota ou PDF: fica guardado como comprovante do lançamento (áudio não)
   if (file && media && media.origin !== "audio") {

@@ -157,6 +157,23 @@ export interface Recurrence {
   createdAt: string;
 }
 
+/** Regra automática: condições (texto, sentido, valor, origem) → o que fazer. */
+export interface Rule {
+  id: string;
+  name: string;
+  terms: string[]; // palavras (sem acento, minúsculas); basta uma aparecer na descrição
+  direction: "in" | "out" | "any";
+  min: Cents | null; // valor absoluto mínimo
+  max: Cents | null;
+  sourceId: string | null; // "acc:<id>" / "card:<id>"; null = qualquer
+  categoryId: string | null;
+  rename: string | null;
+  tags: string[];
+  transferTo: string | null; // conta: vira transferência (só em extrato de conta)
+  ignore: boolean; // importação: pular a linha
+  active: boolean;
+}
+
 /** Plano do mês: quanto espera receber e quanto quer guardar (os limites ficam em Budget). */
 export interface MonthPlan {
   month: MonthKey;
@@ -330,5 +347,7 @@ export interface AppState {
   investments: Investment[];
   /** Planejamento de cada mês (renda esperada e quanto guardar). */
   plans?: MonthPlan[];
+  /** Regras automáticas (categoria, nome, tags, transferência) — a primeira que combina vence. */
+  rules?: Rule[];
   settings: Settings;
 }

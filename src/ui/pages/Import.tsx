@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { LuArrowLeft, LuCircleAlert, LuCircleCheck, LuCreditCard, LuFileUp, LuInfo, LuLandmark, LuUpload } from "react-icons/lu";
+import { LuArrowLeft, LuCircleAlert, LuCircleCheck, LuCreditCard, LuFileUp, LuInfo, LuLandmark, LuUpload, LuZap } from "react-icons/lu";
 import type { AppState, ImportProfile, MonthKey } from "../../domain/types";
 import { addMonthsToKey, formatDate, formatMonth } from "../../domain/dates";
 import { formatBRL, sum } from "../../domain/money";
@@ -14,6 +14,7 @@ import { readXlsx } from "../xlsx";
 import { go } from "../router";
 import { Badge, Button, Empty, Field, Money, Panel, Segmented, Toggle } from "../components/kit";
 import { CategorySelect, SourceSelect } from "../components/pickers";
+import { RuleForm, blankRule, type RuleDraft } from "./Rules";
 
 type Loaded =
   | { kind: "ofx"; name: string; statements: OfxStatement[]; index: number }
@@ -49,6 +50,8 @@ export function Import() {
   const [filter, setFilter] = useState<"all" | "new" | "review">("all");
   const [done, setDone] = useState<{ created: number; matched: number; target: ImportTarget; balance: { value: number; date: string } | null } | null>(null);
   const [drag, setDrag] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState<RuleDraft | null>(null);
+  const [pendingRule, setPendingRule] = useState<string | null>(null);
 
   const accounts = state.accounts.filter((a) => !a.archived);
   const cards = state.cards.filter((c) => !c.archived);
@@ -63,6 +66,18 @@ export function Import() {
   }, [loaded]);
 
   const plan = (t: ImportTarget | null, src = source) => setRows(t && src.length ? buildPlan(state, t, src) : null);
+
+  // regra criada aqui na revisão: aplica nas linhas que ela pega, sem desfazer o que você já ajustou nas outras
+  useEffect(() => {
+    if (!pendingRule || !rows || !target || !(state.rules ?? []).some((r) => r.id === pendingRule)) return;
+    const fresh = buildPlan(state, target, rows.map((r) => ({ line: r.line, date: r.date, description: r.description, amount: r.amount })));
+    setRows(rows.map((r, i) => {
+      const f = fresh[i];
+      if (f?.rule !== pendingRule || r.state === "imported") return r;
+      return { ...r, action: f.action, include: f.include, state: f.state === "ignored" ? "ignored" : r.state, categoryId: f.categoryId, label: f.label, tags: f.tags, toAccountId: f.toAccountId, reason: f.reason, rule: f.rule };
+    }));
+    setPendingRule(null);
+  }, [pendingRule, state.rules]); // eslint-disable-line react-hooks/exhaustive-deps
   const ofxIndex = loaded?.kind === "ofx" ? loaded.index : -1;
   // trocou de extrato dentro do mesmo OFX: refaz a proposta
   useEffect(() => { if (ofxIndex > 0) plan(target); }, [ofxIndex]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -215,7 +230,10 @@ export function Import() {
     <div className="page imp">
       <header className="page-h">
         <div><p className="eyebrow">Importar · {loaded.name}</p><h1>{rows ? "Revisar" : "Conferir colunas"}</h1></div>
-        <Button icon={<LuArrowLeft />} onClick={() => { setLoaded(null); setRows(null); }}>Outro arquivo</Button>
+        <div className="h-actions">
+          <Button variant="soft" icon={<LuZap />} onClick={() => go("regras")}>Regras automáticas</Button>
+          <Button icon={<LuArrowLeft />} onClick={() => { setLoaded(null); setRows(null); }}>Outro arquivo</Button>
+        </div>
       </header>
 
       <Panel title="Para onde vão os lançamentos">
@@ -297,6 +315,13 @@ export function Import() {
                         <input value={r.label} onChange={(e) => setRow(r.id, { label: e.target.value })} aria-label="Descrição" />
                         <small>{r.label !== r.description && r.description}{r.installment && <Badge tone="accent">{r.installmentFromTotal ? `em ${r.installment.total}x (valor total)` : `parcela ${r.installment.number}/${r.installment.total}`}</Badge>}</small>
                         {r.reason && <small className={`imp-reason ${r.state}`}>{r.reason}</small>}
+                        {!r.rule && r.state !== "imported" && (
+                          <button type="button" className="linkish imp-rule" onClick={() => setRuleDraft(blankRule({
+                            terms: r.label.toLowerCase(), name: r.label, direction: r.amount < 0 ? "out" : "in",
+                            categoryId: r.action === "income" || r.action === "expense" || r.action === "purchase" || r.action === "refund" ? r.categoryId : null,
+                            transferTo: r.action === "transfer" ? r.toAccountId : null, ignore: r.action === "skip",
+                          }))}><LuZap /> criar regra</button>
+                        )}
                       </td>
                       <td className="num"><Money cents={r.amount} tone={r.amount > 0 ? "in" : "out"} sign /></td>
                       <td>
@@ -346,6 +371,7 @@ export function Import() {
           </div>
         </>
       )}
+      {ruleDraft && <RuleForm draft={ruleDraft} onClose={() => setRuleDraft(null)} onSaved={(id) => setPendingRule(id)} />}
     </div>
   );
 }

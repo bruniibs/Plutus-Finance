@@ -1,7 +1,21 @@
-import type { AppState } from "../domain/types";
+import type { AppState, Rule } from "../domain/types";
 import { SCHEMA_VERSION, defaultSettings } from "./defaults";
 import { cleanAttachments } from "../domain/attachments";
 import { cleanLogo } from "../domain/banks";
+
+/** Regra com campos faltando (versões antigas, backup editado à mão) ganha valores seguros. */
+function cleanRule(r: any): Rule {
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  const cents = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null);
+  return {
+    id: r.id, name: String(r.name ?? "").slice(0, 60),
+    terms: r.terms.filter((t: unknown) => typeof t === "string" && t.trim()).map((t: string) => t.slice(0, 60)).slice(0, 20),
+    direction: r.direction === "in" || r.direction === "out" ? r.direction : "any",
+    min: cents(r.min), max: cents(r.max), sourceId: str(r.sourceId), categoryId: str(r.categoryId), rename: str(r.rename)?.slice(0, 80) ?? null,
+    tags: Array.isArray(r.tags) ? r.tags.filter((t: unknown) => typeof t === "string" && t).slice(0, 10) : [],
+    transferTo: str(r.transferTo), ignore: r.ignore === true, active: r.active !== false,
+  };
+}
 
 /** Logo inválido (ou grande demais) é descartado: volta o ícone. */
 function withLogo<T extends { logo?: unknown }>(x: T): T {
@@ -52,6 +66,7 @@ export function migrate(raw: unknown): AppState {
     goals: (Array.isArray(s.goals) ? s.goals : []).map((g) => Object.assign({ entries: [], image: null, archived: false, description: "" }, g)),
     recurrences: (Array.isArray(s.recurrences) ? s.recurrences : []).map((r) => cleanSplits(Object.assign({ skipped: [], custom: null, tags: [], notes: "" }, r))),
     debts: (Array.isArray(s.debts) ? s.debts : []).map((d) => Object.assign({ adjustments: [], archived: false, notes: "", recurrenceId: null }, d)),
+    rules: (Array.isArray(s.rules) ? s.rules : []).filter((r) => r && typeof r.id === "string" && Array.isArray(r.terms)).map(cleanRule),
     plans: (Array.isArray(s.plans) ? s.plans : []).filter((p) => p && /^\d{4}-\d{2}$/.test(p.month) && Number.isInteger(p.income) && Number.isInteger(p.save)),
     investments: (Array.isArray(s.investments) ? s.investments : []).map((i) => Object.assign({ entries: [], archived: false, notes: "", institution: "", maturity: null, kind: "outro" }, i)),
     settings: { ...defaults, ...s.settings, widgets },

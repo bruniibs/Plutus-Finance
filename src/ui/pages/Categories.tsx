@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { LuChevronDown, LuChevronUp, LuPencil, LuPlus, LuTrash2 } from "react-icons/lu";
+import { LuChevronDown, LuChevronUp, LuPencil, LuPlus, LuTrash2, LuZap } from "react-icons/lu";
 import type { Category, CategoryKind } from "../../domain/types";
 import { monthKey } from "../../domain/dates";
 import { expensesByCategory, reportMonth } from "../../domain/ledger";
@@ -10,6 +10,7 @@ import { useApp } from "../../store/store";
 import { IconDot } from "../icons";
 import { Button, ColorPicker, Field, IconButton, IconPicker, Modal, Money, Panel, Segmented } from "../components/kit";
 import { CategorySelect } from "../components/pickers";
+import { go } from "../router";
 
 type Draft = Omit<Category, "id" | "order"> & { id?: string; order?: number };
 
@@ -94,6 +95,7 @@ export function Categories() {
         <div><p className="eyebrow">Organização</p><h1>Categorias</h1></div>
         <div className="h-actions">
           <Segmented label="Tipo" value={kind} onChange={setKind} options={[{ value: "expense", label: "Despesas" }, { value: "income", label: "Receitas" }]} />
+          <Button variant="soft" icon={<LuZap />} onClick={() => go("regras")}>Regras automáticas{state.rules?.length ? ` (${state.rules.length})` : ""}</Button>
           <Button variant="primary" icon={<LuPlus />} onClick={() => setForm({ name: "", kind, color: "#5b6cff", icon: "tag", parentId: null })}>Nova</Button>
         </div>
       </header>

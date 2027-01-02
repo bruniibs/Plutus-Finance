@@ -993,3 +993,12 @@ button.ccard:hover, button.ccard.on { opacity: 1; transform: translateY(-3px); }
   .plan-buds li { grid-template-columns: auto auto minmax(0, 1fr); }
   .plan-buds li .money-in { grid-column: 1 / -1; }
 }
+
+/* regras automáticas */
+.rule-sec { margin: 4px 0 -4px; font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
+.rule-row .row-main small { white-space: normal; }
+.rule-row.paused { opacity: .6; }
+.rule-ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--accent); background: var(--accent-soft); }
+.rule-row .row-actions { flex-wrap: wrap; justify-content: flex-end; }
+.rule-row .toggle { gap: 0; }
+.imp-rule { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; margin-top: 2px; }

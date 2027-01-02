@@ -3,6 +3,7 @@ import { LuArrowDownLeft, LuArrowLeftRight, LuArrowUpRight, LuChevronDown, LuCre
 import type { AppState, Category, CategoryKind, Frequency, TxStatus } from "../../domain/types";
 import type { AttachmentMeta } from "../../domain/attachments";
 import { AttachmentsField } from "./Attachments";
+import { firstRule } from "../../domain/rules";
 import { SplitEditor, rowsFromSplits, splitRemainder, splitsFromRows, type SplitRow } from "./SplitEditor";
 import { FREQUENCY_LABEL } from "../../domain/recurrence";
 import { addMonthsToKey, formatDate, formatMonth } from "../../domain/dates";
@@ -94,6 +95,17 @@ export function TxForm() {
     const parts = f.amount && f.amount >= f.installments ? splitInstallments(f.amount, f.installments) : null;
     return { auto, first, due: d.dueDate, parts, options: [-1, 0, 1, 2].map((n) => addMonthsToKey(auto, n)) };
   }, [card, f.date, f.firstInvoice, f.amount, f.installments]);
+
+  // regra automática: ao sair da descrição, sugere categoria (e tags) se ainda não escolheu
+  const [ruleHint, setRuleHint] = useState<string | null>(null);
+  const applyRule = () => {
+    if (editing || f.kind === "transfer" || f.categoryId || f.rows.length) return;
+    const r = firstRule(state.rules, { description: f.description, amount: f.kind === "income" ? f.amount ?? 1 : -(f.amount ?? 1), source: f.source });
+    const cat = r?.categoryId ? state.categories.find((c) => c.id === r.categoryId && c.kind === f.kind) : undefined;
+    if (!r || (!cat && !r.tags.length)) return;
+    setF((p) => ({ ...p, categoryId: cat?.id ?? p.categoryId, tags: r.tags.length ? [...new Set([...p.tags.split(",").map((t) => t.trim()).filter(Boolean), ...r.tags])].join(", ") : p.tags }));
+    setRuleHint(`Preenchido pela regra “${r.name}”.`);
+  };
 
   // dividir em categorias: a principal fica com o que sobrar do total
   const splitting = f.kind !== "transfer" && f.rows.length > 0;
@@ -189,7 +201,7 @@ export function TxForm() {
         <Field label={isCard ? "Valor total da compra" : "Valor"}>{(id) => <MoneyInput id={id} big value={f.amount} onChange={(v) => set("amount", v)} />}</Field>
 
         <div className="grid2">
-          <Field label="Descrição">{(id) => <input id={id} value={f.description} onChange={(e) => set("description", e.target.value)} placeholder={f.kind === "income" ? "Ex.: Salário" : f.kind === "transfer" ? "Ex.: Guardar na reserva" : "Ex.: Mercado"} maxLength={80} />}</Field>
+          <Field label="Descrição" hint={ruleHint ?? undefined}>{(id) => <input id={id} value={f.description} onChange={(e) => set("description", e.target.value)} onBlur={applyRule} placeholder={f.kind === "income" ? "Ex.: Salário" : f.kind === "transfer" ? "Ex.: Guardar na reserva" : "Ex.: Mercado"} maxLength={80} />}</Field>
           <Field label={isCard ? "Data da compra" : "Data"}>{(id) => <input id={id} type="date" value={f.date} onChange={(e) => set("date", e.target.value)} required />}</Field>
         </div>
 

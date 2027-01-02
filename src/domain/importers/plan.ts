@@ -17,6 +17,7 @@
 import type { AppState, Card, Cents, ISODate, MonthKey, Transaction } from "../types";
 import { addMonthsToKey, diffDays } from "../dates";
 import { invoiceDates, invoiceForPurchase, summarizeInvoice } from "../invoices";
+import { firstRule } from "../rules";
 
 export type RowAction = "expense" | "income" | "transfer" | "card_payment" | "purchase" | "refund" | "match" | "skip";
 export type RowState = "new" | "imported" | "duplicate" | "ignored";
@@ -41,6 +42,10 @@ export interface ImportRow {
   cardId: string | null; // pagamento de fatura (extrato de conta)
   invoice: MonthKey | null; // fatura do item (extrato de cartão) ou paga (extrato de conta)
   matchTxId: string | null; // lançamento existente parecido
+  /** Tags da regra automática que combinou (vão junto de "importado"). */
+  tags?: string[];
+  /** Regra automática que combinou com a linha. */
+  rule?: string | null;
 }
 
 export type ImportTarget = { kind: "account"; accountId: string } | { kind: "card"; cardId: string; invoice: MonthKey | null };
@@ -226,9 +231,25 @@ export function buildPlan(state: AppState, target: ImportTarget, source: SourceR
       return row;
     }
 
+    // regras automáticas da pessoa: valem antes das sugestões
+    const rule = firstRule(state.rules, { description: s.description, amount: s.amount, source: `${target.kind === "account" ? "acc" : "card"}:${targetId}` });
+    if (rule?.ignore) {
+      row.action = "skip"; row.include = false; row.state = "ignored"; row.reason = `Regra “${rule.name}”: ignorar.`;
+      return row;
+    }
+    if (rule?.transferTo && target.kind === "account" && rule.transferTo !== targetId && (row.action === "income" || row.action === "expense")) {
+      row.action = "transfer"; row.toAccountId = rule.transferTo;
+    }
+    if (rule?.rename) row.label = rule.rename;
+    if (rule?.tags.length) row.tags = rule.tags;
+
     if (row.action === "purchase" || row.action === "expense") row.categoryId = suggestCategory(state, s.description, "expense");
     if (row.action === "income") row.categoryId = suggestCategory(state, s.description, "income");
     if (row.action === "refund") row.categoryId = suggestCategory(state, s.description, "expense");
+    const ruleCat = rule?.categoryId ? state.categories.find((c) => c.id === rule.categoryId) : undefined;
+    if (ruleCat && (ruleCat.kind === "income" ? row.action === "income" : row.action === "purchase" || row.action === "expense" || row.action === "refund")) row.categoryId = ruleCat.id;
+    if (rule) row.reason = `Regra “${rule.name}”.`;
+    row.rule = rule?.id ?? null;
 
     // já importado antes?
     if (existingKeys.has(key)) { row.state = "imported"; row.include = false; row.reason = "Já importado antes."; return row; }

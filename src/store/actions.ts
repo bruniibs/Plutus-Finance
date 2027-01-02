@@ -4,7 +4,7 @@
  * Se algo estiver errado, a ação lança um Error com mensagem em português,
  * e a interface mostra essa mensagem sem alterar nada.
  */
-import type { Account, AppState, Budget, Card, Debt, Goal, GoalEntry, Category, Cents, ISODate, Investment, InvestmentEntry, MonthKey, Recurrence, Transaction, TxKind, TxStatus } from "../domain/types";
+import type { Account, AppState, Budget, Card, Debt, Goal, GoalEntry, Category, Cents, ISODate, Investment, InvestmentEntry, MonthKey, Recurrence, Rule, Transaction, TxKind, TxStatus } from "../domain/types";
 import { INVESTMENT_KIND, investmentValueAt } from "../domain/investments";
 import { occurrenceTx, syncRecurrences } from "../domain/recurrence";
 import { goalSaved } from "../domain/goals";
@@ -14,6 +14,7 @@ import { accountEffect as accountEffectOf } from "../domain/ledger";
 import { currentInvoice, planInstallments, summarizeInvoice, invoiceForPurchase } from "../domain/invoices";
 import { addDays, addMonths, addMonthsToKey } from "../domain/dates";
 import { splitInstallments } from "../domain/money";
+import { normRuleText, parseTerms, ruleMatches } from "../domain/rules";
 import { uid } from "./defaults";
 import { inboxKey, type InboxItem } from "../domain/inbox";
 import { cleanAttachments, type AttachmentMeta } from "../domain/attachments";
@@ -922,6 +923,89 @@ export function deleteDebt(s: AppState, debtId: string, today: ISODate): AppStat
   return next;
 }
 
+// ---------------------------------------------------------------- regras automáticas
+
+export type RuleInput = Omit<Rule, "id" | "terms"> & { id?: string; terms: string[] | string };
+
+export function saveRule(s: AppState, input: RuleInput): AppState {
+  const terms = typeof input.terms === "string" ? parseTerms(input.terms) : [...new Set(input.terms.map(normRuleText).filter(Boolean))];
+  if (!terms.length) fail("Diga qual palavra a descrição precisa ter (ex.: uber).");
+  if (input.min != null && input.max != null && input.min > input.max) fail("O valor mínimo está maior que o máximo.");
+  const cat = input.categoryId ? s.categories.find((c) => c.id === input.categoryId) : undefined;
+  if (input.categoryId && !cat) fail("Categoria não encontrada.");
+  if (input.transferTo && !accountExists(s, input.transferTo)) fail("Escolha a conta da transferência.");
+  if (!input.ignore && !input.categoryId && !input.rename?.trim() && !input.tags.length && !input.transferTo) fail("Escolha o que a regra faz (categoria, nome, tags, transferência ou ignorar).");
+  const list = s.rules ?? [];
+  const prev = input.id ? list.find((r) => r.id === input.id) : undefined;
+  if (input.id && !prev) fail("Regra não encontrada.");
+  const rule: Rule = {
+    ...input, id: prev?.id ?? uid(), terms,
+    name: input.name.trim() || terms.join(", "),
+    rename: input.rename?.trim() || null,
+    tags: [...new Set(input.tags.map((t) => t.trim().replace(/^#/, "")).filter(Boolean))],
+    // direção coerente com a categoria: categoria de despesa só em saídas, de receita só em entradas
+    direction: cat && input.direction === "any" ? (cat.kind === "expense" ? "out" : "in") : input.direction,
+  };
+  return { ...s, rules: prev ? list.map((r) => (r.id === rule.id ? rule : r)) : [...list, rule] };
+}
+
+export function deleteRule(s: AppState, id: string): AppState {
+  return { ...s, rules: (s.rules ?? []).filter((r) => r.id !== id) };
+}
+
+/** Sobe/desce na lista (a primeira que combina vence). */
+export function moveRule(s: AppState, id: string, dir: -1 | 1): AppState {
+  const list = [...(s.rules ?? [])];
+  const i = list.findIndex((r) => r.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return s;
+  [list[i], list[j]] = [list[j], list[i]];
+  return { ...s, rules: list };
+}
+
+const txSource = (t: Transaction) => (t.cardId ? `card:${t.cardId}` : t.accountId ? `acc:${t.accountId}` : null);
+const txSigned = (t: Transaction) => (t.kind === "income" || t.kind === "refund" ? t.amount : -t.amount);
+
+/** Lançamentos que já existem e que esta regra mudaria (para mostrar antes de aplicar). */
+export function ruleTargets(s: AppState, rule: Rule): Transaction[] {
+  return s.transactions.filter((t) => {
+    if (t.kind !== "income" && t.kind !== "expense" && t.kind !== "refund") return false;
+    if (t.investmentId || t.recurrence) return false;
+    if (!ruleMatches({ ...rule, active: true }, { description: t.description, amount: txSigned(t), source: txSource(t) })) return false;
+    return !!changedByRule(s, rule, t);
+  });
+}
+
+function changedByRule(s: AppState, rule: Rule, t: Transaction): Transaction | null {
+  let n: Transaction = t;
+  const canTransfer = rule.transferTo && !t.cardId && t.accountId && t.accountId !== rule.transferTo && (t.kind === "income" || t.kind === "expense") && !t.installment && !t.debtId;
+  if (canTransfer) {
+    const out = t.kind === "expense";
+    n = { ...n, kind: "transfer", accountId: out ? t.accountId : rule.transferTo, toAccountId: out ? rule.transferTo : t.accountId, categoryId: null, splits: null };
+  } else if (rule.categoryId && !isSplit(t)) {
+    const cat = s.categories.find((c) => c.id === rule.categoryId);
+    const kindOk = cat && (cat.kind === "income" ? t.kind === "income" : t.kind !== "income");
+    if (kindOk && t.categoryId !== rule.categoryId) n = { ...n, categoryId: rule.categoryId };
+  }
+  if (rule.rename && t.description !== rule.rename) n = { ...n, description: rule.rename };
+  const tags = [...new Set([...t.tags, ...rule.tags])];
+  if (tags.length !== t.tags.length) n = { ...n, tags };
+  return n === t ? null : n;
+}
+
+/** Aplica a regra nos lançamentos que já existem (categoria, nome, tags e, se for o caso, vira transferência). */
+export function applyRuleToExisting(s: AppState, ruleId: string): { state: AppState; changed: number } {
+  const rule = (s.rules ?? []).find((r) => r.id === ruleId) ?? fail("Regra não encontrada.");
+  const ids = new Set(ruleTargets(s, rule).map((t) => t.id));
+  let changed = 0;
+  const transactions = s.transactions.map((t) => {
+    if (!ids.has(t.id)) return t;
+    const n = changedByRule(s, rule, t);
+    if (n) changed++;
+    return n ?? t;
+  });
+  return { state: { ...s, transactions }, changed };
+}
+
 // ---------------------------------------------------------------- zerar movimentações
 
 export type BalanceChoice = "initial" | "current" | "zero";
@@ -967,14 +1051,16 @@ export function applyImport(s: AppState, target: ImportTarget, rows: ImportRow[]
   let created = 0, matched = 0;
   const add = (t: Omit<Transaction, "id" | "createdAt" | "paymentMethod" | "notes" | "tags" | "installment" | "toAccountId" | "dueDate" | "paidAt"> & Partial<Transaction>) => {
     const tx: Transaction = {
-      id: uid(), createdAt: now(), paymentMethod: "Importado", notes: "", tags: ["importado"], installment: null,
+      id: uid(), createdAt: now(), paymentMethod: "Importado", notes: "", tags: ["importado", ...(curTags ?? [])], installment: null,
       toAccountId: null, dueDate: null, paidAt: t.status === "paid" && !t.cardId ? t.date : null, ...t,
     } as Transaction;
     next = { ...next, transactions: [...next.transactions, tx] };
     created++;
   };
+  let curTags: string[] | undefined;
   for (const r of rows) {
     if (!r.include || r.action === "skip") continue;
+    curTags = r.tags;
     const amount = Math.abs(r.amount);
     if (!amount) continue;
     const label = r.label.trim() || r.description;

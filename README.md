@@ -77,7 +77,9 @@ Segurança: só chats vinculados por um código de uso único (10 min) são acei
 que o Telegram envia; mensagens repetidas pelo Telegram são processadas uma vez; limite de 40 mensagens/hora por chat.
 No plano grátis do Render, a primeira mensagem depois de ~15 min parado pode demorar até 1 minuto (o servidor acorda).
 
-## O que tem nesta versão (v0.23)
+## O que tem nesta versão (v0.24)
+
+- **Regras automáticas** (v0.24, menu Regras): “quando a descrição tiver X (saída/entrada, nessa conta, nessa faixa de valor) → categoria, novo nome, tags, transferência com uma conta ou ignorar”. Valem na importação de extratos (com “criar regra” em cada linha da revisão), no bot do Telegram e ao digitar um lançamento novo; dá para aplicar nos lançamentos que já existem — por exemplo, transformar os Pix para você mesma em transferências. A primeira regra da lista que combina é a que vale.
 
 - **Planejamento do mês** (v0.23, em Orçamentos): assistente em 3 passos — quanto deve entrar (pelas receitas previstas) e quanto guardar (10%, 20% ou o que as metas pedem); o que já está comprometido (contas fixas, parcelas no cartão, outras contas a pagar) e quanto fica livre para o dia a dia; limite sugerido por categoria pela média dos últimos 3 meses, com o total comparado ao que dá para gastar. O plano fica num quadro com o que já entrou e o que já foi guardado. Convite no começo de cada mês.
 
