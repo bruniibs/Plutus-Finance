@@ -1,3 +1,4 @@
+import { cleanFilter } from "../domain/txfilter";
 import type { AppState, Rule } from "../domain/types";
 import { SCHEMA_VERSION, defaultSettings } from "./defaults";
 import { cleanAttachments } from "../domain/attachments";
@@ -73,8 +74,18 @@ export function migrate(raw: unknown): AppState {
   };
 }
 
-/** Só textos curtos; guarda no máximo os 300 mais recentes. */
-function cleanDismissed<T extends { dismissedDetections?: unknown }>(st: T): T {
+/** Só textos curtos; guarda no máximo os 300 mais recentes. Filtros salvos: só os válidos. */
+function cleanDismissed<T extends { dismissedDetections?: unknown; savedFilters?: unknown }>(st: T): T {
+  if (st.savedFilters !== undefined) {
+    const raw = Array.isArray(st.savedFilters) ? st.savedFilters : [];
+    const list = raw.flatMap((x) => {
+      const f = x && typeof x === "object" ? cleanFilter((x as { filter?: unknown }).filter) : null;
+      const { id, name } = (x ?? {}) as { id?: unknown; name?: unknown };
+      return f && typeof id === "string" && typeof name === "string" && name.trim() ? [{ id, name: name.trim().slice(0, 40), filter: f }] : [];
+    }).slice(0, 30);
+    if (list.length) st = { ...st, savedFilters: list };
+    else { const { savedFilters: _s, ...r } = st; void _s; st = r as T; }
+  }
   const d = st.dismissedDetections;
   if (d === undefined) return st;
   const list = Array.isArray(d) ? d.filter((x): x is string => typeof x === "string" && x.length <= 120).slice(-300) : [];

@@ -333,6 +333,8 @@ export interface Settings {
   reminders?: { daily: boolean; weekly: boolean };
   /** Sugestões descartadas: "sub:<lojista>|<frequência>" (não é assinatura) e "price:<recorrência>:<valor>" (aviso de preço). */
   dismissedDetections?: string[];
+  /** Filtros salvos da tela de Lançamentos. */
+  savedFilters?: { id: string; name: string; filter: import("./txfilter").TxFilter }[];
 }
 
 export interface AppState {

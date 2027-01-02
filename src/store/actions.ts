@@ -20,6 +20,7 @@ import { inboxKey, type InboxItem } from "../domain/inbox";
 import { cleanAttachments, type AttachmentMeta } from "../domain/attachments";
 import { isSplit, normalizeSplits, scaleSplits, txCategoryIds, type Split } from "../domain/splits";
 import type { DetectedSubscription, PriceAlert } from "../domain/subscriptions";
+import { cleanFilter, type TxFilter } from "../domain/txfilter";
 
 export class ValidationError extends Error {}
 function fail(msg: string): never {
@@ -1205,4 +1206,23 @@ export function applyPriceAlert(s: AppState, alert: PriceAlert, today: ISODate):
   const r = s.recurrences.find((x) => x.id === alert.recurrenceId) ?? fail("Recorrência não encontrada.");
   const splits = r.splits?.length ? scaleSplits(r.splits, alert.to) : null;
   return saveRecurrence(s, { ...r, amount: alert.to, splits }, today);
+}
+
+// ---------------------------------------------------------------- filtros salvos
+
+/** Salva o filtro atual com um nome (mesmo nome = substitui). */
+export function saveFilter(s: AppState, name: string, filter: TxFilter): AppState {
+  const n = name.trim().slice(0, 40);
+  if (!n) fail("Dê um nome para o filtro.");
+  const f = cleanFilter(filter)!;
+  const list = s.settings.savedFilters ?? [];
+  const same = list.find((x) => x.name.toLowerCase() === n.toLowerCase());
+  if (!same && list.length >= 30) fail("Já tem 30 filtros salvos. Apague algum antes.");
+  const next = same ? list.map((x) => (x.id === same.id ? { ...x, name: n, filter: f } : x)) : [...list, { id: uid(), name: n, filter: f }];
+  return { ...s, settings: { ...s.settings, savedFilters: next } };
+}
+
+export function deleteFilter(s: AppState, id: string): AppState {
+  const list = (s.settings.savedFilters ?? []).filter((x) => x.id !== id);
+  return { ...s, settings: { ...s.settings, savedFilters: list } };
 }
